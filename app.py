@@ -10,7 +10,7 @@ import time
 import threading
 import streamlit as st
 
-st.set_page_config(page_title="ROYAL SPORTS SNIPER V7.8.9.1 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="ROYAL SPORTS SNIPER V7.8.9.2 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
 # Temporary offline mode. Do not enable until Neon is available.
 DATABASE_OFFLINE = True
 CT = ZoneInfo("America/Chicago")
@@ -411,7 +411,7 @@ def logo_directory(sport):
     except Exception: return {}
 def logo_for(sport,name): return logo_directory(sport).get(clean(name),'')
 
-st.markdown("""<style>.block-container{max-width:none!important;padding:1rem 2vw 2rem!important;width:100%!important}.stApp{background:radial-gradient(ellipse at top,#29134b 0%,#100d20 42%,#090812 100%)}div[data-testid=stMetric]{border:1px solid #67449b;border-radius:12px;padding:12px}img{object-fit:contain}div[data-testid=stImage]{width:100%!important}div[data-testid=stImage] img{width:100%!important;border-radius:12px}div[data-testid=stSegmentedControl] button{min-height:44px;font-weight:700}div[data-testid=stMetric]{background:#1c1532}.rgame{background:linear-gradient(125deg,#201435,#100d1d);border:1px solid #634293;border-radius:12px;padding:9px 12px;margin-bottom:5px;color:#fff;box-shadow:0 0 10px #57288a33}.rteam{display:flex;align-items:center;gap:9px;min-height:27px;font-size:13px}.rteam b{margin-left:auto}.rgame small{color:#c2addd;font-size:11px}.rpred{background:linear-gradient(135deg,#28163f,#100d1d 80%);border:1px solid #8050b4;border-radius:13px;padding:8px 10px;margin-bottom:5px;color:#fff;box-shadow:0 2px 12px #57288a33;font-size:13px}.rpred .meta{font-size:11px;color:#c6addf}.rpred .match{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:5px 0}.rpred .side{flex:1;text-align:center;font-weight:700}.rpred .side.royalpick{color:#ffe39a;background:#49351f66;border:1px solid #d8a94d;border-radius:9px;padding:3px 2px;box-shadow:0 0 10px #eab54a33}.rpred .royalwinner b{color:#ffe39a}.rpred .side img{display:block;margin:0 auto 2px;width:27px;height:27px}.rpred .project{font-size:23px;font-weight:800;color:#e4c5ff;white-space:nowrap}.rpred .bet{border-top:1px solid #51346c;padding:3px 0;line-height:1.35}.rpred .bet b{color:#e0b5ff}.rpred .bet span{color:#eee;font-size:12px;line-height:1.35}.rpred .watch{color:#ffd18a;font-size:11px;margin-top:3px}.rpred .reason{color:#c6addf;font-size:11px;margin-bottom:3px}.royal-uniform-card{box-sizing:border-box;width:100%;height:330px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;overflow-wrap:anywhere}.royal-live-card{box-sizing:border-box;width:100%;min-height:160px;display:flex;flex-direction:column;gap:6px;border:1px solid #654290;border-radius:12px;padding:12px;background:#171022}.royal-live-card .live-team{display:flex;align-items:center;gap:8px;font-weight:700}.royal-live-card .live-team b{margin-left:auto;font-size:22px;color:#fff}.royal-uniform-card>div:last-child{margin-top:auto}@media(max-width:640px){.royal-uniform-card{height:330px}}</style>""",unsafe_allow_html=True)
+st.markdown("""<style>.block-container{max-width:none!important;padding:1rem 2vw 2rem!important;width:100%!important}.stApp{background:radial-gradient(ellipse at top,#29134b 0%,#100d20 42%,#090812 100%)}div[data-testid=stMetric]{border:1px solid #67449b;border-radius:12px;padding:12px}img{object-fit:contain}div[data-testid=stImage]{width:100%!important}div[data-testid=stImage] img{width:100%!important;border-radius:12px}div[data-testid=stSegmentedControl] button{min-height:44px;font-weight:700}div[data-testid=stMetric]{background:#1c1532}.rgame{background:linear-gradient(125deg,#201435,#100d1d);border:1px solid #634293;border-radius:12px;padding:9px 12px;margin-bottom:5px;color:#fff;box-shadow:0 0 10px #57288a33}.rteam{display:flex;align-items:center;gap:9px;min-height:27px;font-size:13px}.rteam b{margin-left:auto}.rgame small{color:#c2addd;font-size:11px}.rpred{background:linear-gradient(135deg,#28163f,#100d1d 80%);border:1px solid #8050b4;border-radius:13px;padding:8px 10px;margin-bottom:5px;color:#fff;box-shadow:0 2px 12px #57288a33;font-size:13px}.rpred .meta{font-size:11px;color:#c6addf}.rpred .match{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:5px 0}.rpred .side{flex:1;text-align:center;font-weight:700}.rpred .side.royalpick{color:#ffe39a;background:#49351f66;border:1px solid #d8a94d;border-radius:9px;padding:3px 2px;box-shadow:0 0 10px #eab54a33}.rpred .royalwinner b{color:#ffe39a}.rpred .side img{display:block;margin:0 auto 2px;width:27px;height:27px}.rpred .project{font-size:23px;font-weight:800;color:#e4c5ff;white-space:nowrap}.rpred .bet{border-top:1px solid #51346c;padding:3px 0;line-height:1.35}.rpred .bet b{color:#e0b5ff}.rpred .bet span{color:#eee;font-size:12px;line-height:1.35}.rpred .watch{color:#ffd18a;font-size:11px;margin-top:3px}.rpred .reason{color:#c6addf;font-size:11px;margin-bottom:3px}.royal-uniform-card{box-sizing:border-box;width:100%;height:330px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;overflow-wrap:anywhere}.royal-live-card{box-sizing:border-box;width:100%;min-height:160px;display:flex;flex-direction:column;gap:6px;border:1px solid #654290;border-radius:12px;padding:12px;background:#171022}.royal-live-card .live-team{display:flex;align-items:center;gap:8px;font-weight:700}.royal-live-card .live-team b{margin-left:auto;font-size:22px;color:#fff}.royal-uniform-card>div:last-child{margin-top:auto}@media(max-width:640px){.royal-uniform-card{height:330px}}.rpred .side{min-width:0;overflow-wrap:anywhere}.rpred .project{font-size:clamp(12px,1.5vw,20px);white-space:normal;text-align:center;flex-shrink:1}.compact-pick{box-sizing:border-box;width:100%;min-height:235px;display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere;padding:10px}.compact-team{display:grid;grid-template-columns:25px minmax(0,1fr) auto;align-items:center;gap:6px;padding:4px;border:1px solid transparent;border-radius:7px;font-weight:700;min-height:34px}.compact-team img{width:24px;height:24px}.compact-team span{min-width:0;overflow-wrap:anywhere;grid-column:2}.compact-team b{grid-column:3;color:#e4c5ff;font-size:17px;white-space:nowrap}.compact-team.chosen{border-color:#d8a94d;background:#49351f66;color:#ffe39a}.compact-line{border-top:1px solid #51346c;padding-top:4px;font-size:12px}.compact-line b{color:#e4c5ff}.compact-foot{font-size:11px;color:#c6addf;margin-top:auto}</style>""",unsafe_allow_html=True)
 st.markdown("""<style>.royal-v76,.royal-record,.royal-live-card{background:linear-gradient(135deg,#29183e,#100b1d 80%);border:1px solid #9563c9;border-radius:15px;box-shadow:0 0 14px #7e43ba35;padding:12px;color:#f5edff}.royal-v76{min-height:305px;height:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:5px;overflow:visible;font-size:13px}.royal-v76 small,.royal-record small{color:#c6addf;font-size:11px}.royal-match{display:flex;align-items:center;justify-content:space-around}.royal-side{display:flex;flex-direction:column;align-items:center;flex:1}.royal-gold{color:#f3cf7c!important;font-weight:700}.royal-projection{font-size:25px;font-weight:800;text-align:center;background:#ffffff08;border-radius:8px}.royal-record{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}.royal-record small{display:block}.royal-live-card .live-team b{font-size:30px;color:#f3cf7c}.royal-live-card{min-height:175px}</style>""",unsafe_allow_html=True)
 banners=[p for folder in (Path('.'),Path('assets'),Path('images')) if folder.is_dir() for p in folder.iterdir() if p.is_file() and p.suffix.lower() in ('.png','.jpg','.jpeg','.webp') and 'banner' in p.stem.lower()]
 if banners:
@@ -420,7 +420,7 @@ if banners:
     encoded=base64.b64encode(banner.read_bytes()).decode()
     st.markdown(f'<img alt="Royal Sports Sniper" style="display:block;width:100%;height:auto;max-width:none;margin:0 auto;border-radius:12px" src="data:image/{mime};base64,{encoded}">',unsafe_allow_html=True)
 else: st.title('ROYAL SPORTS SNIPER | 254')
-st.caption('V7.8.9.1 STABILITY TEST · ROYAL PICK LOCK · NBA / NFL / NHL / NCAAF')
+st.caption('V7.8.9.2 STABILITY TEST · ROYAL PICK LOCK · NBA / NFL / NHL / NCAAF')
 page=st.segmented_control('View',['Picks','Live','Research','Results','Stats'],default='Picks',label_visibility='collapsed') or 'Picks'
 def sports_database_url():
     return '' if DATABASE_OFFLINE else royal_secret('QUEEN_DATABASE_URL')
@@ -602,6 +602,37 @@ def prediction_card(group,g):
     if r.get('unit_reason'): bets+=f'<div class="reason">{esc(r["unit_reason"])}</div>'
     status='PREVIEW · NOT LOCKED' if r['result']=='UNSAVED' else 'LOCKED · '+str(r['result'])
     return f'<div class="rpred"><div class="meta">{league_mark(r["sport"])}{esc(" · "+local(r["start"])+" · "+status)}</div><div class="match">{side(r["away"])}<div class="project">{esc(projected)}</div>{side(r["home"])}</div><div class="reason">Projected score · {esc(reason)}</div>{bets}<div class="watch">WATCH · Exchange price unverified · Experimental</div></div>'
+
+def compact_pick_card(r,m,g,grade,units,stake,price):
+    esc=lambda v:html.escape(str(v),quote=True)
+    match=re.search(r'projected score (.+?) (-?\d+\.\d+), (.+?) (-?\d+\.\d+)\.',r.get('why',''))
+    scores={match[1]:float(match[2]),match[3]:float(match[4])} if match else {}
+    winner=r['selection']
+    valid=set(scores)=={m['away'],m['home']} and winner in scores
+    def side(t):
+        logo=g.get('logos',{}).get(t) or ''
+        img=f'<img src="{esc(logo)}" alt="">' if logo.startswith('https://') else ''
+        cls='compact-team chosen' if t==winner else 'compact-team'
+        score=f'{scores[t]:.1f}' if valid else '—'
+        return f'<div class="{cls}">{img}<span>{"👑 " if t==winner else ""}{esc(t)}</span><b>{score}</b></div>'
+    spread='Unavailable'; total='Unavailable'
+    if valid:
+        other=next(t for t in scores if t!=winner)
+        margin=scores[winner]-scores[other]
+        spread=f'{winner} {(-margin):+.1f}'
+        total=f'{sum(scores.values()):.1f}'
+    status='UNSAVED PREVIEW' if r.get('preview') else 'LOCKED'
+    market=r.get('market_spread','Unverified')
+    market_text='Market spread unverified' if market=='Unverified' else 'Listed spread: '+str(market)
+    grade_text=r.get('confidence','Research') if r.get('preview') or DATABASE_OFFLINE else grade
+    paper='' if DATABASE_OFFLINE or r.get('preview') else f'<div class="compact-line">Paper allocation: {units:g}U · ${stake:.2f}</div>'
+    return (f'<div class="rpred compact-pick"><div class="meta">{league_mark(m["sport"])} · {esc(local(m["start"]))} · {status}</div>'
+            f'{side(m["away"])}{side(m["home"])}'
+            f'<div class="compact-line"><b>👑 Moneyline</b> · {esc(winner)}</div>'
+            f'<div class="compact-line"><b>Model spread</b> · {esc(spread)}</div>'
+            f'<div class="compact-line"><b>Model total</b> · {esc(total)}</div>'
+            f'{paper}<div class="compact-foot">{esc(grade_text)} · {esc(market_text)} · {"Price unverified" if price is None else f"Ask {price*100:.1f}¢"}</div></div>')
+
 
 def render_games(items):
     for i in range(0,len(items),3):
@@ -1130,10 +1161,13 @@ def dashboard():
                     st.markdown(f'<div class="royal-live-card"><small style="color:#bda5df">{league_mark(m["sport"])} · {esc(g.get("detail", "In progress"))}</small>{live_team(m["away"])}{live_team(m["home"])}<small style="color:#f3cf7c">{esc(note)}</small></div>',unsafe_allow_html=True)
         unit_value=0.0
         if page=='Picks':
-            unit_value=st.number_input('Paper value of 1 unit ($)',min_value=0.0,max_value=10000.0,value=5.0,step=0.5,key='royal784_unit')
-            daily_cap=st.number_input('Daily paper exposure cap (U)',min_value=0.0,max_value=100.0,value=5.0,step=.5,key='royal785_cap')
-            st.caption('Experimental lock grades, not calibrated confidence or wager advice. Prices are snapshots; the shared collector updates independently. Refresh to check again. Preview and missing/stale quotes receive 0U and separate labels.')
+            unit_value=5.0; daily_cap=5.0
+            if not DATABASE_OFFLINE:
+                unit_value=st.number_input('Paper value of 1 unit ($)',min_value=0.0,max_value=10000.0,value=5.0,step=0.5,key='royal784_unit')
+                daily_cap=st.number_input('Daily paper exposure cap (U)',min_value=0.0,max_value=100.0,value=5.0,step=.5,key='royal785_cap')
+                st.caption('Experimental lock grades, not calibrated confidence or wager advice. Prices are snapshots; the shared collector updates independently. Refresh to check again. Preview and missing/stale quotes receive 0U and separate labels.')
             st.subheader('♛ Royal Selections')
+            st.caption('Model spread and total are projected numbers, not sportsbook lines. Research tab contains the full reasoning.')
             st.caption('NBA / NFL / NCAAF · Upcoming games only. Completed picks are in Results. Locked predictions are immutable; future previews are not locked.')
         candidates=[]
         st.session_state['royal787_quotes']={}
@@ -1251,7 +1285,8 @@ def dashboard():
         if page=='Picks':
             combo_container=st.container()
         for i,(_,m,r,price,slug,status,both) in enumerate(card_candidates):
-            if i%3==0: cols=st.columns(3)
+            ncols=2 if page=='Picks' else 3
+            if i%ncols==0: cols=st.columns(ncols)
             g=m['game']; esc=lambda x:html.escape(str(x),quote=True)
             def team(t):
                 u=g.get('logos',{}).get(t,'') or ''
@@ -1266,7 +1301,7 @@ def dashboard():
             edge=f'{value[1]*100:+.1f} pp' if value and value[1] is not None else '—'
             label='Preview / not locked · ' if r.get('preview') else 'LOCKED · '
             if page=='Research':
-                with cols[i%3]:
+                with cols[i%ncols]:
                     research_row=dict(r,sport=m['sport'],home=m['home'],away=m['away'],start=m['start'],kind='WINNER',line=None,result='UNSAVED' if r.get('preview') else r.get('result','PENDING'))
                     st.markdown(prediction_card([research_row],g),unsafe_allow_html=True)
                     st.caption(label+r['confidence'])
@@ -1279,21 +1314,11 @@ def dashboard():
                     for name,sq,ss in r['spread_research']:
                         st.caption(f'{name}: '+(f'YES {sq[0]:.0%} / NO {sq[1]:.0%}' if sq else ss))
                 continue
-            with cols[i%3]:
-                card_row=dict(r,sport=m['sport'],home=m['home'],away=m['away'],start=m['start'],kind='WINNER',line=None,result='UNSAVED' if r.get('preview') else r.get('result','PENDING'))
-                if page=='Picks':
-                    k=(m['sport'],str(g['event_id']))
-                    p=grade_prices[k]
-                    grade,units,note=grade_map[k]
-                    stake=units*unit_value
-                    ret=paper_return(stake,p) if units>0 else None
-                    card_row['unit_note']=f'{grade} · Paper {units:g}U · ${stake:.2f}' if grade in ('A+','A','B+','B','C','D') else f'{grade} · Paper allocation withheld'
-                    card_row['unit_reason']=note+' · '+(f'Ask {p*100:.1f}¢ · payout ${ret[0]:.2f} · gross gain ${ret[1]:.2f}' if ret else 'No paper allocation' if p is not None else 'Price / payout unavailable')
-                    strength=experimental_value(r,m,None)
-                    if strength: card_row['unit_reason']+=f' · Experimental model estimate {strength[0]:.0%} (uncalibrated)'
-                st.markdown(prediction_card([card_row],g),unsafe_allow_html=True)
-                st.caption(label+r['confidence']+' · '+(both or 'Price unavailable'))
-                st.caption('Market spread: '+str(r['market_spread']))
+            with cols[i%ncols]:
+                k=(m['sport'],str(g['event_id']))
+                p=grade_prices[k]
+                grade,units,note=grade_map[k]
+                st.markdown(compact_pick_card(r,m,g,grade,units,units*unit_value,p),unsafe_allow_html=True)
                 if slug: st.markdown(f'[Open Polymarket](https://polymarket.us/event/{slug})')
         if page=='Picks':
             with combo_container.expander("Optional combinations · research only", expanded=False):
@@ -1379,7 +1404,7 @@ def dashboard():
         if st.session_state.get('royal765_checks'):
             st.dataframe(st.session_state['royal765_checks'],hide_index=True,width='stretch')
         st.dataframe(diagnostics,width='stretch',hide_index=True)
-    st.caption('V7.8.9.1 Royal Stability · '+('offline research; existing records untouched. ' if DATABASE_OFFLINE else 'fresh V7.6.6 research journal; prior records retained separately. ' )+' Experimental fair prices use assumed uncertainty, not calibrated probabilities. Gross gaps exclude fees. Background snapshots refresh after completion; automatic Odds API requests disabled. No live trading.')
+    st.caption('V7.8.9.2 Royal Stability · '+('offline research; existing records untouched. ' if DATABASE_OFFLINE else 'fresh V7.6.6 research journal; prior records retained separately. ' )+' Experimental fair prices use assumed uncertainty, not calibrated probabilities. Gross gaps exclude fees. Background snapshots refresh after completion; automatic Odds API requests disabled. No live trading.')
 @st.fragment(run_every='5s')
 def research_heartbeat():
     snapshot,busy,error=royal_elite_worker_789().poll(sports_database_url(),'')
