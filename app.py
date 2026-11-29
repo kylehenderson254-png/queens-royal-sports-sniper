@@ -10,7 +10,7 @@ import time
 import threading
 import streamlit as st
 
-st.set_page_config(page_title="ROYAL SPORTS SNIPER V7.8.9 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="ROYAL SPORTS SNIPER V7.8.9.1 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
 # Temporary offline mode. Do not enable until Neon is available.
 DATABASE_OFFLINE = True
 CT = ZoneInfo("America/Chicago")
@@ -420,7 +420,7 @@ if banners:
     encoded=base64.b64encode(banner.read_bytes()).decode()
     st.markdown(f'<img alt="Royal Sports Sniper" style="display:block;width:100%;height:auto;max-width:none;margin:0 auto;border-radius:12px" src="data:image/{mime};base64,{encoded}">',unsafe_allow_html=True)
 else: st.title('ROYAL SPORTS SNIPER | 254')
-st.caption('V7.8.9 STABILITY TEST · ROYAL PICK LOCK · NBA / NFL / NHL / NCAAF')
+st.caption('V7.8.9.1 STABILITY TEST · ROYAL PICK LOCK · NBA / NFL / NHL / NCAAF')
 page=st.segmented_control('View',['Picks','Live','Research','Results','Stats'],default='Picks',label_visibility='collapsed') or 'Picks'
 def sports_database_url():
     return '' if DATABASE_OFFLINE else royal_secret('QUEEN_DATABASE_URL')
@@ -1220,18 +1220,31 @@ def dashboard():
                 left=remaining.setdefault(day,max(0.,daily_cap-min(.9,daily_cap)))
                 allocated=min(units,left); remaining[day]=max(0.,left-allocated)
                 grade_map[k]=(grade,allocated,note+(' · cap limited' if allocated<units else ''))
-            st.caption('Paper scenario cap applies per game date within this filtered view, not across sessions or actual wagers. Up to 0.90U reserved for all optional groups.')
-            grade_order=['A+','A','B+','B','C','D','No quote','Price stale','Preview','Unrated','Unverified']
-            grade_counts={g:sum(v[0]==g for v in grade_map.values()) for g in grade_order}
-            options=['All','Paper > 0',*grade_order]
-            def grade_label(g):
-                n=len(grade_map) if g=='All' else sum(v[1]>0 for v in grade_map.values()) if g=='Paper > 0' else grade_counts[g]
-                return f'{g} ({n})'
-            grade_filter=st.segmented_control('Filter picks by grade',options,default='All',format_func=grade_label,key='royal786_grade') or 'All'
-            def grade_key(x): return (x[1]['sport'],str(x[1]['game']['event_id']))
-            card_candidates=[x for x in candidates if grade_filter=='All' or (grade_map[grade_key(x)][1]>0 if grade_filter=='Paper > 0' else grade_map[grade_key(x)][0]==grade_filter)]
-            card_candidates.sort(key=lambda x:(grade_order.index(grade_map[grade_key(x)][0]),x[1]['start'],grade_key(x)))
-            st.caption('Grade filter changes visibility only. Paper allocations and research combinations still use the full selected schedule. Grades and dollar amounts are snapshots from this refresh, not live wager advice.')
+            if DATABASE_OFFLINE:
+                def research_rank(x):
+                    v=experimental_value(x[2],x[1],None)
+                    return (x[2].get('confidence')!='RESEARCH B', -(v[0] if v else -1), x[1]['start'], str(x[1]['game']['event_id']))
+                ranked=sorted(candidates,key=research_rank)
+                top=[x for x in ranked if x[2].get('confidence')=='RESEARCH B' and experimental_value(x[2],x[1],None) is not None][:5]
+                research_options=['Top 5','All','Research B','Research C']
+                research_counts={'Top 5':len(top),'All':len(ranked),'Research B':sum(x[2].get('confidence')=='RESEARCH B' for x in ranked),'Research C':sum(x[2].get('confidence')=='RESEARCH C' for x in ranked)}
+                st.subheader('♛ Top research picks')
+                grade_filter=st.segmented_control('Filter research picks',research_options,default='Top 5',format_func=lambda g:f'{g} ({research_counts[g]})',key='royal7891_research') or 'Top 5'
+                card_candidates=top if grade_filter=='Top 5' else ranked if grade_filter=='All' else [x for x in ranked if x[2].get('confidence')==grade_filter.upper()]
+                st.caption('Ranked by research coverage first, then experimental sport-adjusted projected margin. Top 5 includes only Research B with a model estimate. Unsaved, unpriced forecasts; not verified market grades or calibrated probabilities.')
+            else:
+                st.caption('Paper scenario cap applies per game date within this filtered view, not across sessions or actual wagers. Up to 0.90U reserved for all optional groups.')
+                grade_order=['A+','A','B+','B','C','D','No quote','Price stale','Preview','Unrated','Unverified']
+                grade_counts={g:sum(v[0]==g for v in grade_map.values()) for g in grade_order}
+                options=['All','Paper > 0',*grade_order]
+                def grade_label(g):
+                    n=len(grade_map) if g=='All' else sum(v[1]>0 for v in grade_map.values()) if g=='Paper > 0' else grade_counts[g]
+                    return f'{g} ({n})'
+                grade_filter=st.segmented_control('Filter picks by grade',options,default='All',format_func=grade_label,key='royal786_grade') or 'All'
+                def grade_key(x): return (x[1]['sport'],str(x[1]['game']['event_id']))
+                card_candidates=[x for x in candidates if grade_filter=='All' or (grade_map[grade_key(x)][1]>0 if grade_filter=='Paper > 0' else grade_map[grade_key(x)][0]==grade_filter)]
+                card_candidates.sort(key=lambda x:(grade_order.index(grade_map[grade_key(x)][0]),x[1]['start'],grade_key(x)))
+                st.caption('Grade filter changes visibility only. Paper allocations and research combinations still use the full selected schedule. Grades and dollar amounts are snapshots from this refresh, not live wager advice.')
             if not card_candidates: st.info('No selections match this grade in the current view.')
         else:
             card_candidates=candidates
@@ -1366,7 +1379,7 @@ def dashboard():
         if st.session_state.get('royal765_checks'):
             st.dataframe(st.session_state['royal765_checks'],hide_index=True,width='stretch')
         st.dataframe(diagnostics,width='stretch',hide_index=True)
-    st.caption('V7.8.9 Royal Stability · '+('offline research; existing records untouched. ' if DATABASE_OFFLINE else 'fresh V7.6.6 research journal; prior records retained separately. ' )+' Experimental fair prices use assumed uncertainty, not calibrated probabilities. Gross gaps exclude fees. Background snapshots refresh after completion; automatic Odds API requests disabled. No live trading.')
+    st.caption('V7.8.9.1 Royal Stability · '+('offline research; existing records untouched. ' if DATABASE_OFFLINE else 'fresh V7.6.6 research journal; prior records retained separately. ' )+' Experimental fair prices use assumed uncertainty, not calibrated probabilities. Gross gaps exclude fees. Background snapshots refresh after completion; automatic Odds API requests disabled. No live trading.')
 @st.fragment(run_every='5s')
 def research_heartbeat():
     snapshot,busy,error=royal_elite_worker_789().poll(sports_database_url(),'')
