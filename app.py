@@ -10,7 +10,9 @@ import time
 import threading
 import streamlit as st
 
-st.set_page_config(page_title="ROYAL SPORTS SNIPER V7.8.8 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="ROYAL SPORTS SNIPER V7.8.9 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+# Temporary offline mode. Do not enable until Neon is available.
+DATABASE_OFFLINE = True
 CT = ZoneInfo("America/Chicago")
 BASE = "https://gateway.polymarket.us"
 LEAGUES = {"NBA":"nba", "NFL":"nfl", "NCAAB":"ncaab", "NCAAF":"cfb", "NHL":"nhl", "MLB":"mlb", "WNBA":"wnba", "MLS":"mls", "EPL":"epl", "UFC":"ufc", "Tennis":"tennis/all"}
@@ -321,6 +323,7 @@ def research(sport,today,odds_key):
     return games,status,odds,odds_status
 
 def recover_pending(index,url):
+    if DATABASE_OFFLINE: return
     # Read only; network requests occur outside database transactions.
     if not url: return
     import psycopg2
@@ -366,6 +369,7 @@ def write_note(**entry):
         del WRITE_AUDIT[:-30]
 
 def persist(new,index,url):
+    if DATABASE_OFFLINE: raise RuntimeError('Database offline')
     import psycopg2
     from psycopg2.extras import Json, execute_values
     if not url: raise RuntimeError('Missing database URL')
@@ -416,8 +420,11 @@ if banners:
     encoded=base64.b64encode(banner.read_bytes()).decode()
     st.markdown(f'<img alt="Royal Sports Sniper" style="display:block;width:100%;height:auto;max-width:none;margin:0 auto;border-radius:12px" src="data:image/{mime};base64,{encoded}">',unsafe_allow_html=True)
 else: st.title('ROYAL SPORTS SNIPER | 254')
-st.caption('V7.8.8 STABILITY TEST · ROYAL PICK LOCK · NBA / NFL / NHL / NCAAF')
+st.caption('V7.8.9 STABILITY TEST · ROYAL PICK LOCK · NBA / NFL / NHL / NCAAF')
 page=st.segmented_control('View',['Picks','Live','Research','Results','Stats'],default='Picks',label_visibility='collapsed') or 'Picks'
+def sports_database_url():
+    return '' if DATABASE_OFFLINE else royal_secret('QUEEN_DATABASE_URL')
+
 def collect_snapshot(db_url,odds_key):
     today=utc().astimezone(CT).date()
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -441,10 +448,11 @@ def collect_snapshot(db_url,odds_key):
                 for kind,selection,line,confidence,why in forecast(g,sport,history,None,None,preview=True):
                     batch.append(dict(sport=sport,event_id=g['event_id'],home=g['home'],away=next(t for t in g['teams'] if t!=g['home']),start=g['date'],phase='PREGAME',model='ROYAL_766',revision='7.6.6',kind=kind,selection=selection,line=line,confidence=confidence,why=why,created_at=utc().isoformat()))
             write_note(Status='Pregame scan',Sport=sport,Attempted=len(batch),Upcoming=sum(1 for league,g in active if league==sport and g.get('state')=='pre' and parse_date(g.get('date')) and parse_date(g['date']).astimezone(CT).date()==today))
-            try: persist(batch,index,db_url)
-            except Exception as exc:
-                write_note(Status="Early save failed: "+type(exc).__name__,Attempted=len(batch))
-                log.warning("Early journal write: %s",type(exc).__name__)
+            if db_url and not DATABASE_OFFLINE:
+                try: persist(batch,index,db_url)
+                except Exception as exc:
+                    write_note(Status="Early save failed: "+type(exc).__name__,Attempted=len(batch))
+                    log.warning("Early journal write: %s",type(exc).__name__)
         research_rows=[f.result() for f in sorted(research_rows,key=lambda f:FOCUS.index(research_rows[f]))]
     new=[]; diagnostics=[]; market_cards=[]; previews={}
     for sport,(history,_,_,_) in zip(FOCUS,research_rows):
@@ -469,6 +477,9 @@ def collect_snapshot(db_url,odds_key):
                 if start.astimezone(CT).date()!=today: continue
                 new.append(dict(sport=sport,event_id=g['event_id'],home=home,away=away,start=g['date'],phase='LIVE' if g['state']=='in' else 'PREGAME',model='ROYAL_766',revision='7.6.6',kind=kind,selection=selection,line=line,confidence=confidence,why=why,created_at=utc().isoformat()))
     storage_ok=False; storage_error=None
+    if DATABASE_OFFLINE or not db_url:
+        rows=[dict(r,result='UNSAVED') for r in new]
+        return today,index,active,market_cards,diagnostics,rows,False,'Database offline',previews
     try:
         try: recover_pending(index,db_url)
         except Exception as exc: log.warning("Recovery lookup: %s",type(exc).__name__)
@@ -501,7 +512,7 @@ class RoyalClarityWorker75C:
             return self.snapshot,self.future is not None,self.error
 
 @st.cache_resource
-def royal_elite_worker_75g(): return RoyalClarityWorker75C()
+def royal_elite_worker_789(): return RoyalClarityWorker75C()
 
 def plain_bet(x):
     selection=x['selection']; line=x['line']
@@ -882,6 +893,7 @@ def apple_feed_probe():
 
 @st.cache_data(ttl=15, show_spinner=False)
 def journal_audit(url):
+    if DATABASE_OFFLINE: return [], [], 'Database offline'
     import psycopg2
     if not url: return [], [], 'Missing database URL'
     conn=None
@@ -905,6 +917,7 @@ def journal_audit(url):
 
 @st.cache_data(ttl=60,show_spinner=False)
 def archive_inventory(url):
+    if DATABASE_OFFLINE: return [], 'Database offline'
     import psycopg2
     from psycopg2 import sql
     if not url: return [], 'Missing database URL'
@@ -928,6 +941,7 @@ def archive_inventory(url):
         if conn is not None: conn.close()
 
 def prior_journal(url):
+    if DATABASE_OFFLINE: return [], 'Database offline'
     import psycopg2
     conn=None
     try:
@@ -1038,7 +1052,7 @@ def research_combo_groups(candidates, stamp):
 
 @st.fragment(run_every='5s' if page=='Live' else None)
 def dashboard():
-    snapshot,busy,error=royal_elite_worker_75g().poll(royal_secret("QUEEN_DATABASE_URL"),"")
+    snapshot,busy,error=royal_elite_worker_789().poll(sports_database_url(),"")
     if snapshot is None:
         st.info('Loading initial research in background. Navigation remains available.' if not error else 'Research failed: '+error+'; retry scheduled.')
         return
@@ -1048,12 +1062,16 @@ def dashboard():
     today,index,active,market_cards,diagnostics,rows,storage_ok,storage_error=snapshot[:8]
     today=utc().astimezone(CT).date()
     previews=snapshot[8] if len(snapshot)==9 and isinstance(snapshot[8],dict) else {}
-    if storage_ok: st.caption('Permanent V7.6.6 fresh research journal connected')
+    if DATABASE_OFFLINE:
+        storage_ok=False
+        rows=[dict(r,result='UNSAVED') for r in rows if r.get('result')=='UNSAVED']
+        st.caption('Database offline · Research mode · Picks are not permanently saved; historical results temporarily unavailable.')
+    elif storage_ok: st.caption('Permanent V7.6.6 fresh research journal connected')
     else: st.warning('Permanent storage unavailable; accuracy totals are not available. '+str(storage_error or 'Unknown error'))
     if busy: st.caption('Updating research in background; showing last completed snapshot.')
     if error: st.warning('Latest research refresh failed: '+error)
-    if page in ('Picks','Live','Results','Stats'):
-        _, direct_rows, direct_error = journal_audit(royal_secret("QUEEN_DATABASE_URL"))
+    if not DATABASE_OFFLINE and page in ('Picks','Live','Results','Stats'):
+        _, direct_rows, direct_error = journal_audit(sports_database_url())
         if direct_error is None:
             rows=direct_rows; storage_ok=True
         else:
@@ -1097,7 +1115,7 @@ def dashboard():
         live_items=[m for m in display if m.get('game',{}).get('state')=='in']
         if page=='Live':
             st.subheader('🔴 Royal Live Arena')
-            st.caption('Score snapshot completed '+datetime.fromtimestamp(time.time()-max(0,time.monotonic()-royal_elite_worker_75g().finished),CT).strftime('%I:%M:%S %p CT')+' · No live predictions')
+            st.caption('Score snapshot completed '+datetime.fromtimestamp(time.time()-max(0,time.monotonic()-royal_elite_worker_789().finished),CT).strftime('%I:%M:%S %p CT')+' · No live predictions')
             if not live_items: st.info('No games confirmed in progress in this snapshot.')
             for i,m in enumerate(live_items):
                 if i%3==0: live_cols=st.columns(3)
@@ -1146,7 +1164,7 @@ def dashboard():
             if len(ml)==1:
                 item=ml[0]
                 if page=='Picks' and r.get('preview'):
-                    status='Future preview · quote requests deferred'
+                    status='Offline research · quote requests deferred' if DATABASE_OFFLINE else 'Future preview · quote requests deferred'
                 elif not mapping_ok:
                     status='Market mapping unverified'
                 else:
@@ -1183,7 +1201,7 @@ def dashboard():
             candidates.sort(key=lambda x:(x[0],x[1]['start']))
             if page=='Picks': candidates.sort(key=lambda x:(x[2].get('preview',False),x[1]['start'],x[1]['sport'],x[1]['game']['event_id']))
             if not candidates: st.info('No qualified research previews or saved picks for this view.')
-            elif page=='Picks': st.caption('Upcoming forecasts are previews unless explicitly marked LOCKED. Only same-day eligible forecasts are saved.')
+            elif page=='Picks': st.caption('Offline research: all forecasts are unsaved previews.' if DATABASE_OFFLINE else 'Upcoming forecasts are previews unless explicitly marked LOCKED. Only same-day eligible forecasts are saved.')
             else: st.subheader('Queen’s research reasoning')
         if page=='Picks':
             # Allocate within the current view, separately for each game date.
@@ -1193,7 +1211,7 @@ def dashboard():
                 k=(m['sport'],str(m['game']['event_id']))
                 p=fresh_research_price(price,r.get('quote_ts'))
                 grade_prices[k]=p
-                grade_map[k]=royal_paper_grade(r,m,p,rows if saved else [],now_grade) if saved else ('Unverified',0.,'Journal unavailable')
+                grade_map[k]=royal_paper_grade(r,m,p,rows if saved else [],now_grade) if saved else ('Preview',0.,'Offline research · no permanent lock' ) if DATABASE_OFFLINE else ('Unverified',0.,'Journal unavailable')
                 if grade_map[k][0]=='No quote' and r.get('team_prices'):
                     grade_map[k]=('Price stale',0.,'Cached price is stale or mapping unverified; quote collector updating')
             for _,m,r,price,*_ in sorted(candidates,key=lambda x:(-grade_map[(x[1]['sport'],str(x[1]['game']['event_id']))][1],x[1]['start'],x[1]['sport'],str(x[1]['game']['event_id']))):
@@ -1315,7 +1333,7 @@ def dashboard():
             if upcoming:
                 render_games(upcoming)
             else: st.info('No upcoming games returned by the schedule feed.')
-            st.caption('Future previews are not saved or graded until their game day. Schedule includes games without sufficient research.')
+            st.caption('Offline research: no predictions are saved or graded.' if DATABASE_OFFLINE else 'Future previews are not saved or graded until their game day. Schedule includes games without sufficient research.')
         st.caption('NHL is research-only; all its outcomes remain in the journal. Same-day eligible winner forecasts are recorded regardless of margin; historical records retain their original selection rules. Spread quotes are informational; player-yardage selections withheld until player models are validated. Opposite-team estimates do not model ties or voids. Live scores only; no live predictions.')
     elif page=='Results':
         if rows and saved:
@@ -1334,7 +1352,8 @@ def dashboard():
                     group=[r for r in rows if r[field]==value]; a=sum(r['result']=='WIN' for r in group); b=sum(r['result']=='LOSS' for r in group)
                     summary.append(dict(Group=field.title(),Category=value,Correct=a,Wrong=b,Pending=sum(r['result']=='PENDING' for r in group)))
             st.dataframe(summary,hide_index=True,width='stretch')
-        journal_diagnostics(royal_secret("QUEEN_DATABASE_URL"))
+        if not DATABASE_OFFLINE:
+            journal_diagnostics(sports_database_url())
         apple_diagnostics()
         st.subheader('Historical probability check')
         st.caption('Retrospective walk-forward check: earlier games only, up to 100 recent games per sport. No market prices or fees; not a profitability test.')
@@ -1347,19 +1366,19 @@ def dashboard():
         if st.session_state.get('royal765_checks'):
             st.dataframe(st.session_state['royal765_checks'],hide_index=True,width='stretch')
         st.dataframe(diagnostics,width='stretch',hide_index=True)
-    st.caption('V7.8.8 Royal Stability · fresh V7.6.6 research journal; prior records retained separately. Experimental fair prices use assumed uncertainty, not calibrated probabilities. Gross gaps exclude fees. Background snapshots refresh after completion; automatic Odds API requests disabled. No live trading.')
+    st.caption('V7.8.9 Royal Stability · '+('offline research; existing records untouched. ' if DATABASE_OFFLINE else 'fresh V7.6.6 research journal; prior records retained separately. ' )+' Experimental fair prices use assumed uncertainty, not calibrated probabilities. Gross gaps exclude fees. Background snapshots refresh after completion; automatic Odds API requests disabled. No live trading.')
 @st.fragment(run_every='5s')
 def research_heartbeat():
-    snapshot,busy,error=royal_elite_worker_75g().poll(royal_secret('QUEEN_DATABASE_URL'),'')
+    snapshot,busy,error=royal_elite_worker_789().poll(sports_database_url(),'')
     st.caption('Research worker: '+('retrying' if error else 'updating' if busy else 'ready')+' · Picks stay still until refreshed.')
     if page in ('Picks','Research'):
         subs=list(st.session_state.get('royal787_quotes',{}).items())
         royal_quote_cache_v788().renew(subs)
         priority_subs=[x for x in subs if x[1]==0]
         fresh,total,cooldown=royal_quote_cache_v788().health(priority_subs)
-        st.caption(f'Quote collector · locked winner markets fresh: {fresh}/{total} · '+(f'Rate-limit cooldown {cooldown}s' if cooldown else 'Collecting independently')+' · Refresh displayed data to take a new grade/price snapshot.')
+        st.caption(('Quote collector · offline research (no locked markets) · ' if DATABASE_OFFLINE else f'Quote collector · locked winner markets fresh: {fresh}/{total} · ')+(f'Rate-limit cooldown {cooldown}s' if cooldown else 'Collecting independently')+' · Refresh displayed data to take a new grade/price snapshot.')
     if st.button('Refresh displayed data',key='royal78_refresh'):
-        journal_audit.clear()
+        if not DATABASE_OFFLINE: journal_audit.clear()
         st.rerun()
     if snapshot is not None and st.session_state.get('royal78_initial_wait'):
         st.session_state['royal78_initial_wait']=False
@@ -1368,7 +1387,7 @@ def research_heartbeat():
 if page not in ('Picks','Research'):
     st.session_state['royal787_quotes']={}
 if page!='Live':
-    initial,_,_=royal_elite_worker_75g().poll(royal_secret('QUEEN_DATABASE_URL'),'')
+    initial,_,_=royal_elite_worker_789().poll(sports_database_url(),'')
     st.session_state['royal78_initial_wait']=initial is None
     research_heartbeat()
 dashboard()
