@@ -12,7 +12,7 @@ import streamlit as st
 
 st.set_page_config(page_title="ROYAL SPORTS SNIPER V7.8.9.2 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
 # Temporary offline mode. Do not enable until Neon is available.
-DATABASE_OFFLINE = True
+DATABASE_OFFLINE = False
 CT = ZoneInfo("America/Chicago")
 BASE = "https://gateway.polymarket.us"
 LEAGUES = {"NBA":"nba", "NFL":"nfl", "NCAAB":"ncaab", "NCAAF":"cfb", "NHL":"nhl", "MLB":"mlb", "WNBA":"wnba", "MLS":"mls", "EPL":"epl", "UFC":"ufc", "Tennis":"tennis/all"}
