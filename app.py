@@ -10,7 +10,7 @@ import time
 import threading
 import streamlit as st
 
-st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.3 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.4 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
 # Optional emergency offline switch; normal operation uses the existing journal.
 DATABASE_OFFLINE = os.getenv("ROYAL_DATABASE_OFFLINE", "false").lower() in ("1", "true", "yes")
 CT = ZoneInfo("America/Chicago")
@@ -422,7 +422,7 @@ if banners:
     encoded=base64.b64encode(banner.read_bytes()).decode()
     st.markdown(f'<img alt="Royal Sports Sniper" style="display:block;width:100%;height:auto;max-height:180px;object-fit:contain;max-width:none;margin:0 auto;border-radius:12px" src="data:image/{mime};base64,{encoded}">',unsafe_allow_html=True)
 else: st.title('ROYAL SPORTS SNIPER | 254')
-st.caption('V8.3 · CONTRACT RESEARCH · NBA / NFL / NCAAF')
+st.caption('V8.4 · CONTRACT RESEARCH · NBA / NFL / NCAAF')
 page=st.segmented_control('View',['Picks','Live','Results'],default='Picks',label_visibility='collapsed') or 'Picks'
 def sports_database_url():
     return '' if DATABASE_OFFLINE else royal_secret('QUEEN_DATABASE_URL')
@@ -772,7 +772,7 @@ class RoyalQuoteCache:
             except Exception as exc: q,status,ts=None,type(exc).__name__,time.time()
             e['future']=None; e['status']=status; e['ok']=q is not None
             if q is not None: e['q']=q; e['ts']=ts
-            e['next']=now+(30 if q is not None else 60 if '429' in status else 15)
+            e['next']=now+(45 if q is not None else 60 if '429' in status else 15)
             if '429' in status: self.pause_until=max(self.pause_until,now+60)
         for key in list(self.entries):
             e=self.entries[key]
@@ -783,7 +783,7 @@ class RoyalQuoteCache:
         if due:
             # Priority 0 = locked winner; then other research. Oldest dispatch first.
             slug,e=min(due,key=lambda pair:(pair[1]['priority'],pair[1]['last'],pair[0]))
-            e['last']=now; e['future']=self.pool.submit(self._fetch,slug); self.next_request=now+3
+            e['last']=now; e['future']=self.pool.submit(self._fetch,slug); self.next_request=now+5
     def _run(self):
         while True:
             with self.lock:
@@ -1226,7 +1226,7 @@ def dashboard():
                 r['spread_research'].append((('Main candidate: ' if x in spread_items else 'Listed alternate / main unverified: ')+x['short_title'],sq if sf and mapping_ok else None,ss))
             candidates.append((0 if r['confidence']=='RESEARCH B' else 1,m,r,price,slug,status,both))
         if page=='Picks':
-            from royal_contract_cards_v83 import render_compact
+            from royal_contract_cards import render_compact
             render_compact(candidates, active, index, selected, today, league_mark,
                            projection_summary, experimental_value, fresh_research_price,
                            local, parse_date, utc, poly_quote)
@@ -1416,9 +1416,9 @@ def research_heartbeat():
     if page in ('Picks','Research'):
         subs=list(st.session_state.get('royal787_quotes',{}).items())
         royal_quote_cache_v788().renew(subs)
-        priority_subs=[x for x in subs if x[1]==0]
+        priority_subs=list(subs)
         fresh,total,cooldown=royal_quote_cache_v788().health(priority_subs)
-        st.caption(('Quote collector · offline research (no locked markets) · ' if DATABASE_OFFLINE else f'Quote collector · locked winner markets fresh: {fresh}/{total} · ')+(f'Rate-limit cooldown {cooldown}s' if cooldown else 'Collecting independently')+' · Quotes update on Picks automatically.')
+        st.caption(('Quote collector · offline research (no locked markets) · ' if DATABASE_OFFLINE else f'Quote collector · scanned winner markets fresh: {fresh}/{total} · ')+(f'Rate-limit cooldown {cooldown}s' if cooldown else 'Collecting independently')+' · Quotes update on Picks automatically.')
     if st.button('Refresh displayed data',key='royal78_refresh'):
         if not DATABASE_OFFLINE: journal_audit.clear()
         st.rerun()
