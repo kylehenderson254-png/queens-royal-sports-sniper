@@ -1,0 +1,147 @@
+"""Read-only compact V8.1A research view; no orders or journal writes."""
+import html
+import math
+import time
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from statistics import mean
+import streamlit as st
+from royal_nba_research import fetch, parse_box, summarize, MARKETS
+
+@st.cache_data(ttl=900, show_spinner=False)
+def _box(event, stamp, teams):
+    try:
+        return parse_box(fetch('summary', event=event), event, stamp, set(teams)), ''
+    except Exception as exc:
+        return [], str(exc)[:180]
+
+class ResearchWorker:
+    def __init__(self):
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.future = None
+        self.key = None
+        self.value = None
+        self.completed = 0
+        import threading
+        self.lock = threading.Lock()
+
+    def poll(self, jobs, upcoming):
+        key = tuple((j[0], j[1], j[2]) for j in jobs)
+        with self.lock:
+            if self.future is not None and self.future.done():
+                try: self.value = self.future.result()
+                except Exception: self.value = ([], 0, len(jobs))
+                self.future = None
+                self.completed = time.monotonic()
+            if self.future is None and (key != self.key or time.monotonic()-self.completed > (300 if self.value and self.value[1]==0 else 3600)):
+                self.key = key
+                self.value = None
+                self.future = self.pool.submit(_research, jobs, upcoming)
+            return self.value, self.future is not None
+
+@st.cache_resource
+def _worker():
+    return ResearchWorker()
+
+def _research(jobs, upcoming):
+    grouped = defaultdict(list)
+    ok = 0
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for i in range(0, len(jobs), 4):
+            batch = list(pool.map(lambda j: _box(*j), jobs[i:i+4]))
+            for rows, err in batch:
+                ok += not bool(err)
+                for row in rows:
+                    grouped[(row['id'], row['team'])].append(row)
+            # The pilot's fetch raises an exception on rate limits; stop on any failed batch.
+            if any("429" in err for _, err in batch):
+                break
+    return list(grouped.values()), ok, len(jobs)
+
+def _history_jobs(active, index, today, parse_date, utc):
+    upcoming = {}
+    for sport, game in active:
+        start = parse_date(game.get('date'))
+        if sport != 'NBA' or game.get('state') != 'pre' or not start or start <= utc() or start.astimezone(__import__('zoneinfo').ZoneInfo('America/Chicago')).date() != today:
+            continue
+        for name, tid in game.get('team_ids', {}).items():
+            if tid: upcoming[tid] = (name, ' vs '.join(game['teams']), start.isoformat())
+    if not upcoming: return [], {}, 'No upcoming NBA team IDs in scoreboard snapshot'
+    historical = []
+    for (sport, eid), g in index.items():
+        stamp = parse_date(g.get('date'))
+        if sport != 'NBA' or not g.get('completed') or g.get('state') != 'post' or not stamp or stamp >= utc(): continue
+        if any(word in str(g.get('detail','')).lower() for word in ('cancel','postpon','forfeit','abandon','suspend')): continue
+        ids = set(g.get('team_ids', {}).values()) & upcoming.keys()
+        if ids: historical.append((str(eid), stamp.isoformat(), ids))
+    historical.sort(key=lambda j:j[1],reverse=True)
+    # Start with the earliest two matchups to bound traffic; expand only as needed in later versions.
+    targets = set(sorted(upcoming,key=lambda tid:upcoming[tid][2])[:4])
+    chosen = defaultdict(int); jobs=[]
+    for eid, stamp, ids in historical:
+        relevant=ids & targets
+        if not any(chosen[t]<12 for t in relevant): continue
+        jobs.append((eid,stamp,tuple(sorted(relevant))))
+        for tid in relevant: chosen[tid]+=1
+    return jobs, upcoming, f'{len(historical)} matching completed games; {len(jobs)} selected box scores'
+
+def render_compact(candidates, active, index, selected, today, league_mark,
+                   projection_summary, experimental_value, fresh_research_price,
+                   local, parse_date, utc, poly_quote):
+    e=lambda x:html.escape(str(x),quote=True)
+    st.markdown('''<style>.rc81{background:#1b122b;border:1px solid #745098;border-radius:12px;padding:9px 12px;margin:3px 0;color:#f6efff;font-size:13px}.rc81 b{color:#f3cf7c}.rc81 small{color:#cbb7e1}.rc81 .main{font-size:18px;font-weight:800;margin:4px 0}.rc81 img{width:23px!important;height:23px!important;max-width:23px!important;vertical-align:middle;margin-right:6px}</style>''',unsafe_allow_html=True)
+    eligible=[x for x in candidates if parse_date(x[1]['start']) and parse_date(x[1]['start'])>utc()]
+    def rank(x):
+        v=experimental_value(x[2],x[1],None)
+        return (x[2].get('confidence')!='RESEARCH B', -(v[0] if v else 0),x[1]['start'])
+    eligible.sort(key=rank)
+    st.subheader('👑 Top team research')
+    st.caption(f'{len(eligible)} upcoming forecasts · Showing up to 4 · Paper research only · V8.1D cards')
+    for i,(_,m,r,price,slug,status,both) in enumerate(eligible[:4]):
+        if i%4==0: cols=st.columns(4)
+        g=m['game']; projected,margin=projection_summary(r,m)
+        market=r.get('quote_market')
+        last=ts=p=None
+        if market and {market.get('long'),market.get('short')}==set(g['teams']):
+            q, quote_status, ts, fresh=poly_quote(market['slug'],0)
+            if q and r['selection'] in (market['long'],market['short']):
+                last=q[0 if market['long']==r['selection'] else 1]
+                p=fresh_research_price(last,ts) if fresh else None
+        quote_label=(f"ASK {p*100:.1f}¢" if p is not None else f"LAST {last*100:.1f}¢ · STALE ({max(0,int(time.time()-ts))}s old)" if last is not None and ts is not None else "PRICE UNAVAILABLE")
+        quote_color='#75dda0' if p is not None else '#ffd18a' 
+        scores=projected.split(' – ')
+        total=f'{sum(map(float,scores)):.1f}' if len(scores)==2 else '—'
+        logo=g.get('logos',{}).get(r['selection'],'') or ''
+        img=f'<img src="{e(logo)}" alt="" width="23" height="23" style="width:23px;height:23px;max-width:23px;object-fit:contain;vertical-align:middle">' if logo.startswith('https://') else ''
+        link = f'<a href="https://polymarket.us/event/{e(slug)}" target="_blank" rel="noopener noreferrer">Event ↗</a>' if slug and __import__('re').fullmatch(r'[a-zA-Z0-9_-]+',slug) else ''
+        with cols[i%4]:
+            st.markdown(f'<div class="rc81"><small>{league_mark(m["sport"])} · {e(local(m["start"]))}</small><div class="main">{img}👑 {e(r["selection"])} · WIN</div><div>{e(m["away"])} vs {e(m["home"])}</div><div style="font-size:25px;font-weight:800;color:{quote_color}">{e(quote_label)}</div><div>Projected score: <b>{e(projected)}</b></div><div>Model margin: {e(margin)} · Total: {e(total)}</div><small>{e(r["confidence"])} · {"Preview" if r.get("preview") else "Locked forecast"}</small><div>{link}</div><small>Research: historical scores, venue and opponent adjustment.</small></div>',unsafe_allow_html=True)
+    if not eligible: st.info('No upcoming team forecasts with sufficient history.')
+    if selected not in ('All','NBA'): return
+    st.subheader('NBA player research')
+    try: discovery=_history_jobs(active,index,today,parse_date,utc)
+    except Exception as exc: st.caption('NBA schedule/history unavailable: '+str(exc)[:180]); return
+    if discovery is None: st.caption('Collecting NBA schedule and historical game IDs automatically…'); return
+    jobs, upcoming, diagnostic=discovery
+    if not jobs: st.caption('NBA history unavailable: '+diagnostic); return
+    result,busy=_worker().poll(jobs,upcoming)
+    if result is None: st.caption(f'Collecting historical box scores automatically ({len(jobs)} games)…'); return
+    groups,ok,total=result
+    profiles=[]
+    for rows in groups:
+        rows=sorted({r['event']:r for r in rows}.values(),key=lambda r:r['stamp'],reverse=True)
+        team=rows[0]['team']; game=upcoming.get(team)
+        if not game or not parse_date(game[2]) or parse_date(game[2])<=utc() or len(rows)<5: continue
+        if mean(r['minutes'] for r in rows[:5])<20: continue
+        profiles.append((mean(r['minutes'] for r in rows[:5]),rows,game))
+    profiles.sort(key=lambda x:(-x[0],x[1][0]['name']))
+    st.caption(f'{ok}/{total} box scores retrieved · Up to 4 player profiles by recent minutes · No verified player lines or injury status')
+    for i,(minutes,rows,game) in enumerate(profiles[:4]):
+        if i%4==0: cols=st.columns(4)
+        stats={k:summarize(rows,k) for k in ('PTS','REB','AST','PRA')}
+        for v in stats.values():
+            v["Display"] = v["Projection"] if v["Projection"] is not None else v["Avg10"]
+        with cols[i%4]:
+            st.markdown(f'<div class="rc81"><small>{e(game[0])} · {e(local(game[2]))}</small><div class="main">{e(rows[0]["name"])}</div><div>PTS <b>{stats["PTS"]["Display"]}</b> · REB <b>{stats["REB"]["Display"]}</b> · AST <b>{stats["AST"]["Display"]}</b></div><div>PRA <b>{stats["PRA"]["Display"]}</b> · Recent minutes {minutes:.1f}</div><small>{len(rows)} games · {"Projection" if len(rows)>=20 else "Recent average only"} · Contract unverified</small></div>',unsafe_allow_html=True)
+
+    if not profiles: st.caption('No player profiles with at least 5 completed games and sufficient recent minutes yet.')
