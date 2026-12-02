@@ -10,7 +10,7 @@ import time
 import threading
 import streamlit as st
 
-st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.1B | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.1C | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
 # Optional emergency offline switch; normal operation uses the existing journal.
 DATABASE_OFFLINE = os.getenv("ROYAL_DATABASE_OFFLINE", "false").lower() in ("1", "true", "yes")
 CT = ZoneInfo("America/Chicago")
@@ -422,7 +422,7 @@ if banners:
     encoded=base64.b64encode(banner.read_bytes()).decode()
     st.markdown(f'<img alt="Royal Sports Sniper" style="display:block;width:100%;height:auto;max-height:180px;object-fit:contain;max-width:none;margin:0 auto;border-radius:12px" src="data:image/{mime};base64,{encoded}">',unsafe_allow_html=True)
 else: st.title('ROYAL SPORTS SNIPER | 254')
-st.caption('V8.1B · CONTRACT RESEARCH · NBA / NFL / NCAAF')
+st.caption('V8.1C · CONTRACT RESEARCH · NBA / NFL / NCAAF')
 page=st.segmented_control('View',['Picks','Live','Results'],default='Picks',label_visibility='collapsed') or 'Picks'
 def sports_database_url():
     return '' if DATABASE_OFFLINE else royal_secret('QUEEN_DATABASE_URL')
@@ -544,7 +544,7 @@ LEAGUE_MARKS = {
 def league_mark(sport):
     label=html.escape(str(sport),quote=True)
     url=LEAGUE_MARKS.get(sport)
-    img=f'<img src="{url}" alt="" width="17" height="17" style="object-fit:contain;vertical-align:middle;margin-right:5px">' if url else ('🏈 ' if sport=='NCAAF' else '')
+    img=f'<img src="{url}" alt="" width="17" height="17" style="width:17px;height:17px;max-width:17px;object-fit:contain;vertical-align:middle;margin-right:5px">' if url else ('🏈 ' if sport=='NCAAF' else '')
     return f'<span style="display:inline-flex;align-items:center;font-weight:700">{img}{label}</span>'
 
 def paper_return(stake, price):
