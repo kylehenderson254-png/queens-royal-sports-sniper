@@ -10,7 +10,7 @@ import time
 import threading
 import streamlit as st
 
-st.set_page_config(page_title="ROYAL SPORTS SNIPER V7.9 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.1A | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
 # Optional emergency offline switch; normal operation uses the existing journal.
 DATABASE_OFFLINE = os.getenv("ROYAL_DATABASE_OFFLINE", "false").lower() in ("1", "true", "yes")
 CT = ZoneInfo("America/Chicago")
@@ -422,8 +422,8 @@ if banners:
     encoded=base64.b64encode(banner.read_bytes()).decode()
     st.markdown(f'<img alt="Royal Sports Sniper" style="display:block;width:100%;height:auto;max-width:none;margin:0 auto;border-radius:12px" src="data:image/{mime};base64,{encoded}">',unsafe_allow_html=True)
 else: st.title('ROYAL SPORTS SNIPER | 254')
-st.caption('V7.9 STABILITY TEST · ROYAL PICK LOCK · NBA / NFL / NHL / NCAAF')
-page=st.segmented_control('View',['Picks','Live','Research','Results','Stats'],default='Picks',label_visibility='collapsed') or 'Picks'
+st.caption('V8.1A · CONTRACT RESEARCH · NBA / NFL / NCAAF')
+page=st.segmented_control('View',['Picks','Live','Results'],default='Picks',label_visibility='collapsed') or 'Picks'
 def sports_database_url():
     return '' if DATABASE_OFFLINE else royal_secret('QUEEN_DATABASE_URL')
 
@@ -1083,7 +1083,7 @@ def research_combo_groups(candidates, stamp):
     return groups,len(ranked)
 
 
-@st.fragment(run_every='5s' if page=='Live' else None)
+@st.fragment(run_every='5s' if page=='Live' else '20s' if page=='Picks' else None)
 def dashboard():
     snapshot,busy,error=royal_elite_worker_789().poll(sports_database_url(),"")
     if snapshot is None:
@@ -1126,7 +1126,7 @@ def dashboard():
     if page in ('Picks','Live','Research'):
         allowed=FEATURED if page=='Picks' else FOCUS
         selected=st.segmented_control('Sport',['All',*allowed],default='All',key='sport_filter_'+page) or 'All'
-        horizon=st.segmented_control('Schedule',['Today','Next 3 days','Next 7 days'],default='Next 3 days',key='royal782_schedule_'+page) or 'Next 3 days' if page in ('Picks','Research') else 'Today'
+        horizon=st.segmented_control('Schedule',['Today','Next 3 days','Next 7 days'],default='Today',key='royal782_schedule_'+page) or 'Today' if page in ('Picks','Research') else 'Today'
         days={'Today':0,'Next 3 days':2,'Next 7 days':6}[horizon]
 
         display=[]
@@ -1165,13 +1165,6 @@ def dashboard():
         unit_value=0.0
         if page=='Picks':
             unit_value=5.0; daily_cap=5.0
-            if not DATABASE_OFFLINE:
-                unit_value=st.number_input('Paper value of 1 unit ($)',min_value=0.0,max_value=10000.0,value=5.0,step=0.5,key='royal784_unit')
-                daily_cap=st.number_input('Daily paper exposure cap (U)',min_value=0.0,max_value=100.0,value=5.0,step=.5,key='royal785_cap')
-                st.caption('Experimental lock grades, not calibrated confidence or wager advice. Prices are snapshots; the shared collector updates independently. Refresh to check again. Preview and missing/stale quotes receive 0U and separate labels.')
-            st.subheader('♛ Royal Selections')
-            st.caption('Model spread and total are projected numbers, not sportsbook lines. Research tab contains the full reasoning.')
-            st.caption('NBA / NFL / NCAAF · Upcoming games only. Completed picks are in Results. Locked predictions are immutable; future previews are not locked.')
         candidates=[]
         st.session_state['royal787_quotes']={}
         # Resolve today's locked games before other previews.
@@ -1200,9 +1193,7 @@ def dashboard():
             q=None; price=None; both=''; team_prices={}; quote_ts=None; fresh=False
             if len(ml)==1:
                 item=ml[0]
-                if page=='Picks' and r.get('preview'):
-                    status='Offline research · quote requests deferred' if DATABASE_OFFLINE else 'Future preview · quote requests deferred'
-                elif not mapping_ok:
+                if not mapping_ok:
                     status='Market mapping unverified'
                 else:
                     q,status,quote_ts,fresh=poly_quote(item['slug'],0 if not r.get('preview') else 1)
@@ -1234,6 +1225,12 @@ def dashboard():
                 sq,ss,ts,sf=poly_quote(x['slug'],2)
                 r['spread_research'].append((('Main candidate: ' if x in spread_items else 'Listed alternate / main unverified: ')+x['short_title'],sq if sf and mapping_ok else None,ss))
             candidates.append((0 if r['confidence']=='RESEARCH B' else 1,m,r,price,slug,status,both))
+        if page=='Picks':
+            from royal_contract_cards import render_compact
+            render_compact(candidates, active, index, selected, today, league_mark,
+                           projection_summary, experimental_value, fresh_research_price,
+                           local, parse_date, utc, poly_league)
+            return
         if page in ('Picks','Research'):
             candidates.sort(key=lambda x:(x[0],x[1]['start']))
             if page=='Picks': candidates.sort(key=lambda x:(x[2].get('preview',False),x[1]['start'],x[1]['sport'],x[1]['game']['event_id']))
@@ -1385,6 +1382,10 @@ def dashboard():
                 result=r['grading_status'] if r['result']=='PENDING' else r['result']; color={'WIN':'#62d6a1','LOSS':'#ff8585'}.get(result,'#e9c46a')
                 st.markdown(f'<div class="royal-record"><div><b>{e(r["selection"])}</b><small>{e(r["sport"])} · {e(r["kind"])} · {e(local(r["start"]))}</small></div><b style="color:{color}">{e(result)}</b></div>',unsafe_allow_html=True)
         else: st.info('No verified saved results available.')
+        with st.expander('Data and journal diagnostics'):
+            st.dataframe(diagnostics, hide_index=True)
+            if not DATABASE_OFFLINE:
+                journal_diagnostics(sports_database_url())
     else:
         if saved and rows:
             summary=[]
@@ -1433,6 +1434,3 @@ if page!='Live':
     research_heartbeat()
 dashboard()
 
-if page == "Research":
-    from royal_nba_research import render as render_nba_research
-    render_nba_research()
