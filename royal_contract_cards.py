@@ -78,10 +78,10 @@ def _nba_jobs(day):
                 t = c['team']; upcoming[str(t['id'])] = (t.get('displayName', ''), event.get('name',''), start.isoformat())
         except (KeyError, IndexError, ValueError, TypeError): continue
     # Reuse date-level requests per cache period; use date range to reduce traffic.
-    if not upcoming: return [], upcoming
+    if not upcoming: raise RuntimeError("No future pregame events in ESPN scoreboard for "+day)
     events = {}
     errors = []
-    dates = [today-timedelta(days=i) for i in range(1,66)]
+    dates = [today-timedelta(days=i) for i in range(1,46)]
     def read_day(day):
         try: return fetch('scoreboard', dates=day.strftime('%Y%m%d'), limit=100), ''
         except Exception as exc: return {}, str(exc)[:180]
@@ -98,11 +98,11 @@ def _nba_jobs(day):
                         if ids: events[str(e['id'])] = (e['date'], ids)
                     except (KeyError, IndexError, TypeError): continue
             if any('429' in err for _,err in batch): break
-    if not events and errors: raise RuntimeError(errors[0])
+    if not events: raise RuntimeError(errors[0] if errors else "ESPN returned no completed games matching upcoming team IDs")
     chosen=defaultdict(set)
     for tid in upcoming:
         for eid,(stamp,ids) in sorted(events.items(), key=lambda x:x[1][0], reverse=True):
-            if tid in ids and len(chosen[tid]) < 20: chosen[tid].add(eid)
+            if tid in ids and len(chosen[tid]) < 12: chosen[tid].add(eid)
     selected=set().union(*chosen.values()) if chosen else set()
     jobs=[(eid, events[eid][0], tuple(sorted(events[eid][1]))) for eid in sorted(selected,key=lambda k:events[k][0],reverse=True)]
     return jobs, upcoming
@@ -137,14 +137,18 @@ def render_compact(candidates, active, index, selected, today, league_mark,
     for i,(_,m,r,price,slug,status,both) in enumerate(eligible[:4]):
         if i%4==0: cols=st.columns(4)
         g=m['game']; projected,margin=projection_summary(r,m)
-        p=fresh_research_price(price,r.get('quote_ts'))
+        p=fresh_research_price(price,r.get('quote_ts')) if r.get('quote_fresh') else None
+        last=r.get('team_prices',{}).get(r['selection'])
+        ts=r.get('quote_ts')
+        quote_label=(f"ASK {p*100:.1f}¢" if p is not None else f"LAST {last*100:.1f}¢ · STALE ({max(0,int(time.time()-ts))}s old)" if last is not None and ts is not None else "PRICE UNAVAILABLE")
+        quote_color='#75dda0' if p is not None else '#ffd18a' 
         scores=projected.split(' – ')
         total=f'{sum(map(float,scores)):.1f}' if len(scores)==2 else '—'
         logo=g.get('logos',{}).get(r['selection'],'') or ''
-        img=f'<img src="{e(logo)}" alt="">' if logo.startswith('https://') else ''
+        img=f'<img src="{e(logo)}" alt="" width="23" height="23" style="width:23px;height:23px;max-width:23px;object-fit:contain;vertical-align:middle">' if logo.startswith('https://') else ''
         link = f'<a href="https://polymarket.us/event/{e(slug)}" target="_blank" rel="noopener noreferrer">Event ↗</a>' if slug and __import__('re').fullmatch(r'[a-zA-Z0-9_-]+',slug) else ''
         with cols[i%4]:
-            st.markdown(f'<div class="rc81"><small>{league_mark(m["sport"])} · {e(local(m["start"]))}</small><div class="main">{img}👑 {e(r["selection"])} · WIN</div><div>{e(m["away"])} vs {e(m["home"])}</div><div>Projected score: <b>{e(projected)}</b></div><div>Model margin: {e(margin)} · Total: {e(total)}</div><small>{e(r["confidence"])} · {"Ask "+format(p*100,".1f")+"¢" if p is not None else "Price unverified"} · {"Preview" if r.get("preview") else "Locked forecast"}</small><div>{link}</div><small>Research: historical scores, venue and opponent adjustment.</small></div>',unsafe_allow_html=True)
+            st.markdown(f'<div class="rc81"><small>{league_mark(m["sport"])} · {e(local(m["start"]))}</small><div class="main">{img}👑 {e(r["selection"])} · WIN</div><div>{e(m["away"])} vs {e(m["home"])}</div><div style="font-size:18px;font-weight:800;color:{quote_color}">{e(quote_label)}</div><div>Projected score: <b>{e(projected)}</b></div><div>Model margin: {e(margin)} · Total: {e(total)}</div><small>{e(r["confidence"])} · {"Preview" if r.get("preview") else "Locked forecast"}</small><div>{link}</div><small>Research: historical scores, venue and opponent adjustment.</small></div>',unsafe_allow_html=True)
     if not eligible: st.info('No upcoming team forecasts with sufficient history.')
     if selected not in ('All','NBA'): return
     st.subheader('NBA player research')
@@ -172,6 +176,5 @@ def render_compact(candidates, active, index, selected, today, league_mark,
             v["Display"] = v["Projection"] if v["Projection"] is not None else v["Avg10"]
         with cols[i%4]:
             st.markdown(f'<div class="rc81"><small>{e(game[0])} · {e(local(game[2]))}</small><div class="main">{e(rows[0]["name"])}</div><div>PTS <b>{stats["PTS"]["Display"]}</b> · REB <b>{stats["REB"]["Display"]}</b> · AST <b>{stats["AST"]["Display"]}</b></div><div>PRA <b>{stats["PRA"]["Display"]}</b> · Recent minutes {minutes:.1f}</div><small>{len(rows)} games · {"Projection" if len(rows)>=20 else "Recent average only"} · Contract unverified</small></div>',unsafe_allow_html=True)
-            with st.expander('Historical averages'):
-                st.dataframe([dict(Market=k,Last5=v['Avg5'],Last10=v['Avg10'],Last20=v['Avg20']) for k,v in stats.items()],hide_index=True)
+
     if not profiles: st.caption('No player profiles with at least 5 completed games and sufficient recent minutes yet.')
