@@ -1432,3 +1432,7 @@ if page!='Live':
     st.session_state['royal78_initial_wait']=initial is None
     research_heartbeat()
 dashboard()
+
+if page == "Research":
+    from royal_nba_research import render as render_nba_research
+    render_nba_research()
