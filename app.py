@@ -10,7 +10,7 @@ import time
 import threading
 import streamlit as st
 
-st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.1D | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.1E | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
 # Optional emergency offline switch; normal operation uses the existing journal.
 DATABASE_OFFLINE = os.getenv("ROYAL_DATABASE_OFFLINE", "false").lower() in ("1", "true", "yes")
 CT = ZoneInfo("America/Chicago")
@@ -422,7 +422,7 @@ if banners:
     encoded=base64.b64encode(banner.read_bytes()).decode()
     st.markdown(f'<img alt="Royal Sports Sniper" style="display:block;width:100%;height:auto;max-height:180px;object-fit:contain;max-width:none;margin:0 auto;border-radius:12px" src="data:image/{mime};base64,{encoded}">',unsafe_allow_html=True)
 else: st.title('ROYAL SPORTS SNIPER | 254')
-st.caption('V8.1D · CONTRACT RESEARCH · NBA / NFL / NCAAF')
+st.caption('V8.1E · CONTRACT RESEARCH · NBA / NFL / NCAAF')
 page=st.segmented_control('View',['Picks','Live','Results'],default='Picks',label_visibility='collapsed') or 'Picks'
 def sports_database_url():
     return '' if DATABASE_OFFLINE else royal_secret('QUEEN_DATABASE_URL')
@@ -553,7 +553,7 @@ def paper_return(stake, price):
     return stake / price, stake / price - stake
 
 def fresh_research_price(price, timestamp):
-    return price if price is not None and timestamp is not None and 0 <= time.time()-timestamp <= 15 else None
+    return price if price is not None and timestamp is not None and 0 <= time.time()-timestamp <= 45 else None
 
 def royal_paper_grade(r, m, price, rows, now):
     """Uncalibrated research tiers, never a real-money recommendation."""
@@ -801,7 +801,7 @@ class RoyalQuoteCache:
             e['priority']=min(e['priority'],priority) if e['lease']>now else priority
             e['lease']=now+25
             self._start()
-            fresh=bool(e['ok'] and e['ts'] is not None and 0<=time.time()-e['ts']<=15)
+            fresh=bool(e['ok'] and e['ts'] is not None and 0<=time.time()-e['ts']<=45)
             status='Rate limit cooldown' if now<self.pause_until and not fresh else e['status']
             return e['q'],status,e['ts'],fresh
     def renew(self,items):
@@ -809,7 +809,7 @@ class RoyalQuoteCache:
     def health(self,items):
         with self.lock:
             now=time.time(); mono=time.monotonic(); entries=[self.entries.get(slug,{}) for slug,_ in items]
-            fresh=sum(bool(e.get('ok') and e.get('ts') is not None and 0<=now-e['ts']<=15) for e in entries)
+            fresh=sum(bool(e.get('ok') and e.get('ts') is not None and 0<=now-e['ts']<=45) for e in entries)
             return fresh,len(entries),max(0,int(math.ceil(self.pause_until-mono)))
 
 @st.cache_resource
@@ -1226,7 +1226,7 @@ def dashboard():
                 r['spread_research'].append((('Main candidate: ' if x in spread_items else 'Listed alternate / main unverified: ')+x['short_title'],sq if sf and mapping_ok else None,ss))
             candidates.append((0 if r['confidence']=='RESEARCH B' else 1,m,r,price,slug,status,both))
         if page=='Picks':
-            from royal_contract_cards_v81d import render_compact
+            from royal_contract_cards_v81e import render_compact
             render_compact(candidates, active, index, selected, today, league_mark,
                            projection_summary, experimental_value, fresh_research_price,
                            local, parse_date, utc, poly_quote)
