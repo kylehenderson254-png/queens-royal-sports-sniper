@@ -10,7 +10,7 @@ import time
 import threading
 import streamlit as st
 
-st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.4 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.5 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
 # Optional emergency offline switch; normal operation uses the existing journal.
 DATABASE_OFFLINE = os.getenv("ROYAL_DATABASE_OFFLINE", "false").lower() in ("1", "true", "yes")
 CT = ZoneInfo("America/Chicago")
@@ -422,7 +422,7 @@ if banners:
     encoded=base64.b64encode(banner.read_bytes()).decode()
     st.markdown(f'<img alt="Royal Sports Sniper" style="display:block;width:100%;height:auto;max-height:180px;object-fit:contain;max-width:none;margin:0 auto;border-radius:12px" src="data:image/{mime};base64,{encoded}">',unsafe_allow_html=True)
 else: st.title('ROYAL SPORTS SNIPER | 254')
-st.caption('V8.4 · CONTRACT RESEARCH · NBA / NFL / NCAAF')
+st.caption('V8.5 · CONTRACT RESEARCH · NBA / NFL / NCAAF')
 page=st.segmented_control('View',['Picks','Live','Results'],default='Picks',label_visibility='collapsed') or 'Picks'
 def sports_database_url():
     return '' if DATABASE_OFFLINE else royal_secret('QUEEN_DATABASE_URL')
@@ -1160,8 +1160,16 @@ def dashboard():
                     return f'<div class="live-team">{logo}<span>{esc(t)}</span><b>{esc(g.get("scores",{}).get(t,"—"))}</b></div>'
                 saved_pick=next((r for r in rows if r.get('result')!='UNSAVED' and r['sport']==m['sport'] and r['event_id']==g.get('event_id') and r['kind']=='WINNER' and r['phase']=='PREGAME'),None)
                 note='♛ Pregame selection: '+saved_pick['selection'] if saved_pick else 'ROYAL MONITOR · No locked pick'
+                note_color='#f3cf7c'
+                if saved_pick and saved_pick['selection'] in g['teams']:
+                    other=next(t for t in g['teams'] if t!=saved_pick['selection'])
+                    own=numeric(g['scores'].get(saved_pick['selection'])); opp=numeric(g['scores'].get(other))
+                    if own is not None and opp is not None:
+                        diff=own-opp
+                        note+=f' · {"LEADING" if diff>0 else "TRAILING" if diff<0 else "TIED"} {abs(diff):g}'
+                        note_color='#75dda0' if diff>0 else '#ff8585' if diff<0 else '#f3cf7c'
                 with live_cols[i%3]:
-                    st.markdown(f'<div class="royal-live-card"><small style="color:#bda5df">{league_mark(m["sport"])} · {esc(g.get("detail", "In progress"))}</small>{live_team(m["away"])}{live_team(m["home"])}<small style="color:#f3cf7c">{esc(note)}</small></div>',unsafe_allow_html=True)
+                    st.markdown(f'<div class="royal-live-card"><small style="color:#bda5df">{league_mark(m["sport"])} · {esc(g.get("detail", "In progress"))}</small>{live_team(m["away"])}{live_team(m["home"])}<small style="color:{note_color}">{esc(note)}</small></div>',unsafe_allow_html=True)
         unit_value=0.0
         if page=='Picks':
             unit_value=5.0; daily_cap=5.0
@@ -1214,6 +1222,7 @@ def dashboard():
                 v=experimental_value(dict(r,selection=t),m,team_prices.get(t) if fresh else None)
                 if v:r['side_research'][t]=v
             r['discovery_counts']=(len(ml),sum(x['category']=='Spread' for x in markets))
+            r['listed_total_labels']=sorted({x['short_title'] for x in markets if mapping_ok and x['category']=='Total' and x['line'] is not None and x['main_total'] is not None and abs(x['line']-x['main_total'])<1e-8 and x['short_title']})
             r['spread_research']=[]
             if page=='Research' and not r.get('preview') and mapping_ok:
                 totals=[x for x in markets if x['category']=='Total' and x['line'] is not None and x['main_total'] is not None and abs(x['line']-x['main_total'])<1e-8]
@@ -1433,4 +1442,3 @@ if page!='Live':
     st.session_state['royal78_initial_wait']=initial is None
     research_heartbeat()
 dashboard()
-
