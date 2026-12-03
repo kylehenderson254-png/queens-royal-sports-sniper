@@ -1,10 +1,10 @@
-"""Read-only compact V8.6 research view; no orders or journal writes."""
+"""Read-only compact V8.7 research view; no orders or journal writes."""
 import html
 import math
 import re
 import unicodedata
 import time
-from collections import defaultdict
+from collections import defaultdict, Counter
 from concurrent.futures import ThreadPoolExecutor
 from statistics import mean, median
 import streamlit as st
@@ -156,6 +156,46 @@ def listed_prop(market, rows):
     if len(vals)<8: return None
     return dict(market=stat,line=line,projection=.4*mean(vals[:5])+.6*mean(vals),hits=[(sum(v>line for v in vals[:n]),len(vals[:n])) for n in (5,10,20)])
 
+def market_diagnostics(events, error, active, parse_date, utc, match_poly_event):
+    """Inspect public feed metadata without additional quote requests."""
+    rows=[]; counts=Counter(); games=[]; matched={}
+    for sport, game in active:
+        start=parse_date(game.get('date'))
+        if sport!='NBA' or game.get('state')!='pre' or not start or start<=utc(): continue
+        event,_=match_poly_event(events,game['teams'],game.get('abbr',{}),start)
+        games.append({'Game':' vs '.join(game['teams']), 'Event match':str(event.get('slug','')) if event else 'No unique match', 'Markets':len(event.get('markets') or []) if event else 0})
+        if event: matched[event.get('slug')]=event
+    for event in events:
+        if not isinstance(event,dict): continue
+        for market in event.get('markets') or []:
+            if not isinstance(market,dict): continue
+            typ=str(market.get('sportsMarketType') or '(missing)')
+            counts[typ]+=1
+            title=str(market.get('question') or market.get('title') or '')
+            sides=market.get('marketSides') or []
+            side_summary=[{k:v for k,v in side.items() if k in ('description','title','name','label','long','teamId','tradable','participantId','playerId')} for side in sides if isinstance(side,dict)]
+            rows.append({'Event':str(event.get('slug','')), 'Matched game':event.get('slug') in matched, 'Type':typ,'Title':title,'Short title':str(market.get('titleShort') or ''),'Line':str(market.get('line','(missing)')),'Active':str(market.get('active','(missing)')),'Closed':str(market.get('closed','(missing)')),'Hidden':str(market.get('hidden','(missing)')),'Sides':str(side_summary),'Fields':', '.join(sorted(market.keys()))})
+    return rows,counts,games
+
+
+def prop_rejection(market, profiles):
+    if market.get('closed') is True or market.get('hidden') is True: return 'Closed or hidden'
+    if market.get('active') is not True: return 'Active flag missing or not true'
+    typ=str(market.get('sportsMarketType') or '').lower()
+    if not typ.startswith('basketball_player_'): return 'Unsupported or missing player market type'
+    if any(x in typ for x in ('quarter','half','period')): return 'Partial game market'
+    title=str(market.get('question') or market.get('title') or '')
+    m=re.fullmatch(r'(.+?)\s+(Points Rebounds Assists|Points|Rebounds|Assists|Three Pointers Made|Three Pointers|3 Pointers Made)\s+(?:Over|Under|O/U)\s+(\d+\.5)\s*\??',title,re.I)
+    if not m: return 'Title format not supported'
+    candidates=[r for r in profiles if _norm_name(r[0]['name'])==_norm_name(m[1])]
+    if not candidates: return 'No exact player history match'
+    try:
+        raw=market.get('line'); raw=raw.get('value') if isinstance(raw,dict) else raw
+        if float(raw)!=float(m[3]): return 'Title and line field disagree'
+    except (TypeError,ValueError): return 'Missing numeric line field'
+    return 'Matched' if any(listed_prop(market,r) for r in candidates) else 'Insufficient usable history'
+
+
 def render_compact(candidates, active, index, selected, today, league_mark,
                    projection_summary, experimental_value, fresh_research_price,
                    local, parse_date, utc, poly_quote, poly_league, match_poly_event):
@@ -167,7 +207,7 @@ def render_compact(candidates, active, index, selected, today, league_mark,
         return (x[2].get('confidence')!='RESEARCH B', -(v[0] if v else 0),x[1]['start'])
     eligible.sort(key=rank)
     st.subheader("👑 Queen's Team Research")
-    st.caption(f'{len(eligible)} upcoming forecasts · Paper research only · V8.6 cards')
+    st.caption(f'{len(eligible)} upcoming forecasts · Paper research only · V8.7 cards')
     show_teams=st.checkbox('Show more team forecasts',key='v84_more_teams') if len(eligible)>4 else False
     cards=[]
     for i,(_,m,r,price,slug,status,both) in enumerate(eligible):
@@ -204,6 +244,19 @@ def render_compact(candidates, active, index, selected, today, league_mark,
     if not eligible: st.info('No upcoming team forecasts with sufficient history.')
     if selected not in ('All','NBA'): return
     st.subheader('NBA player contract research')
+    events, market_error = poly_league('NBA')
+    diagnostic_rows, type_counts, game_matches = market_diagnostics(events, market_error, active, parse_date, utc, match_poly_event)
+    with st.expander('Contract feed diagnostics · NBA', expanded=False):
+        st.caption('Polymarket US · existing cached general league feed only. Kalshi is not connected in this build. No additional quote requests.')
+        st.write(f'{len(events)} events · {len(diagnostic_rows)} market records · {sum(bool(g["Markets"]) for g in game_matches)} upcoming games with market records')
+        if market_error: st.warning(str(market_error))
+        if game_matches: st.dataframe(game_matches, hide_index=True)
+        if type_counts: st.dataframe([{'Market type':k,'Count':v} for k,v in type_counts.most_common()],hide_index=True)
+        if diagnostic_rows:
+            sample=sorted(diagnostic_rows,key=lambda r:(not r['Matched game'], 'player' not in r['Type'].lower(),r['Type']))
+            st.caption('Raw public market metadata · matched games first · up to 100 records')
+            st.dataframe(sample[:100],hide_index=True)
+        else: st.caption('No market records in this feed response.')
     try: discovery=_history_jobs(active,index,today,parse_date,utc)
     except Exception as exc: st.caption('NBA schedule/history unavailable: '+str(exc)[:180]); return
     if discovery is None: st.caption('Collecting NBA schedule and historical game IDs automatically…'); return
@@ -224,7 +277,6 @@ def render_compact(candidates, active, index, selected, today, league_mark,
     profiles.sort(key=lambda x:(-min(len(x[1]),20),-x[0],x[1][0]['name']))
     st.caption(f'{ok}/{total} box scores retrieved · Earliest four matchups · Player availability unverified')
     # Use only explicit full-name, stat, half-point line and matched pregame event.
-    events, market_error = poly_league('NBA')
     listed = []
     matched_games = {}
     for sport, game in active:
@@ -232,6 +284,19 @@ def render_compact(candidates, active, index, selected, today, league_mark,
         if sport != 'NBA' or game.get('state') != 'pre' or not start or start <= utc(): continue
         event, _ = match_poly_event(events, game['teams'], game.get('abbr',{}), start)
         if event: matched_games[(start.isoformat(), ' vs '.join(game['teams']))] = event
+    rejects=Counter(); reject_rows=[]
+    for game_key,event in matched_games.items():
+        relevant=[rows for _,rows,g in profiles if (g[2],g[1])==game_key]
+        for market in event.get('markets') or []:
+            if not isinstance(market,dict): continue
+            reason=prop_rejection(market,relevant)
+            rejects[reason]+=1
+            reject_rows.append({'Title':str(market.get('question') or market.get('title') or ''),'Type':str(market.get('sportsMarketType') or ''),'Reason':reason})
+    with st.expander('Player matching details',expanded=False):
+        st.caption(f'{len(profiles)} eligible historical profiles · {len(matched_games)} uniquely matched upcoming NBA events')
+        if rejects: st.dataframe([{'Matcher result':k,'Count':v} for k,v in rejects.most_common()],hide_index=True)
+        if reject_rows: st.dataframe(sorted(reject_rows,key=lambda r:'player' not in r['Type'].lower())[:100],hide_index=True)
+        else: st.caption('No market records available for matched games.')
     for minutes, rows, game in profiles:
         event = matched_games.get((game[2],game[1]))
         if not event: continue
