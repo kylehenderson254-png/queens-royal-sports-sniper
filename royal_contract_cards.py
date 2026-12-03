@@ -1,4 +1,4 @@
-"""Read-only compact V8.7 research view; no orders or journal writes."""
+"""Read-only compact V8.8 research view; no orders or journal writes."""
 import html
 import math
 import re
@@ -156,6 +156,27 @@ def listed_prop(market, rows):
     if len(vals)<8: return None
     return dict(market=stat,line=line,projection=.4*mean(vals[:5])+.6*mean(vals),hits=[(sum(v>line for v in vals[:n]),len(vals[:n])) for n in (5,10,20)])
 
+@st.cache_data(ttl=900, show_spinner=False)
+def _event_details(slugs):
+    import requests
+    from urllib.parse import quote
+    details={}; errors=[]
+    for slug in slugs[:8]:
+        if not re.fullmatch(r'[a-zA-Z0-9_-]+',slug): continue
+        try:
+            response=requests.get('https://gateway.polymarket.us/v1/events/slug/'+quote(slug,safe=''),timeout=4)
+            if response.status_code==429:
+                errors.append('HTTP 429: detail scan stopped'); break
+            response.raise_for_status()
+            payload=response.json()
+            event=payload.get('event',payload) if isinstance(payload,dict) else {}
+            if not isinstance(event,dict) or event.get('slug')!=slug or not isinstance(event.get('markets'),list):
+                errors.append(slug+': unexpected detail schema'); continue
+            details[slug]=event['markets']
+        except (requests.RequestException,ValueError) as exc:
+            errors.append(slug+': '+type(exc).__name__)
+    return details,errors
+
 def market_diagnostics(events, error, active, parse_date, utc, match_poly_event):
     """Inspect public feed metadata without additional quote requests."""
     rows=[]; counts=Counter(); games=[]; matched={}
@@ -207,7 +228,7 @@ def render_compact(candidates, active, index, selected, today, league_mark,
         return (x[2].get('confidence')!='RESEARCH B', -(v[0] if v else 0),x[1]['start'])
     eligible.sort(key=rank)
     st.subheader("👑 Queen's Team Research")
-    st.caption(f'{len(eligible)} upcoming forecasts · Paper research only · V8.7 cards')
+    st.caption(f'{len(eligible)} upcoming forecasts · Paper research only · V8.8 cards')
     show_teams=st.checkbox('Show more team forecasts',key='v84_more_teams') if len(eligible)>4 else False
     cards=[]
     for i,(_,m,r,price,slug,status,both) in enumerate(eligible):
@@ -245,10 +266,29 @@ def render_compact(candidates, active, index, selected, today, league_mark,
     if selected not in ('All','NBA'): return
     st.subheader('NBA player contract research')
     events, market_error = poly_league('NBA')
+    # Enrich only uniquely matched upcoming games, preserving league identity fields.
+    slugs=[]
+    for sport, game in sorted(active,key=lambda pair:str(pair[1].get('date',''))):
+        start=parse_date(game.get('date'))
+        if sport!='NBA' or game.get('state')!='pre' or not start or start<=utc(): continue
+        if start.astimezone(__import__('zoneinfo').ZoneInfo('America/Chicago')).date()!=today: continue
+        event,_=match_poly_event(events,game['teams'],game.get('abbr',{}),start)
+        if event and event.get('slug') not in slugs: slugs.append(event['slug'])
+    details, detail_errors=_event_details(tuple(slugs[:8])) if slugs else ({},[])
+    enriched=[]
+    for event in events:
+        if not isinstance(event,dict): continue
+        merged={m['slug']:m for m in event.get('markets') or [] if isinstance(m,dict) and m.get('slug')}
+        for m in details.get(event.get('slug'),[]):
+            if isinstance(m,dict) and m.get('slug'): merged[m['slug']]=m
+        enriched.append(dict(event,markets=list(merged.values())) if event.get('slug') in details else event)
+    events=enriched
     diagnostic_rows, type_counts, game_matches = market_diagnostics(events, market_error, active, parse_date, utc, match_poly_event)
     with st.expander('Contract feed diagnostics · NBA', expanded=False):
-        st.caption('Polymarket US · existing cached general league feed only. Kalshi is not connected in this build. No additional quote requests.')
+        st.caption('Polymarket US · general league feed plus cached event details. Kalshi not connected. No additional quote requests.')
         st.write(f'{len(events)} events · {len(diagnostic_rows)} market records · {sum(bool(g["Markets"]) for g in game_matches)} upcoming games with market records')
+        st.write(f'Event details: {len(details)}/{min(len(slugs),8)} retrieved')
+        if detail_errors: st.caption('; '.join(detail_errors))
         if market_error: st.warning(str(market_error))
         if game_matches: st.dataframe(game_matches, hide_index=True)
         if type_counts: st.dataframe([{'Market type':k,'Count':v} for k,v in type_counts.most_common()],hide_index=True)
@@ -317,18 +357,20 @@ def render_compact(candidates, active, index, selected, today, league_mark,
             rates=' · '.join(f'L{n}: {over}/{count} over' for n,(over,count) in zip((5,10,20),item['hits']))
             with cols[i%4]:
                 st.markdown(f'<div class="rc81"><small>LISTED LINE · PAPER RESEARCH</small><div class="main">{e(rows[0]["name"])}</div><div>{e(game[0])} · {e(local(game[2]))}</div><div style="font-size:21px;color:#f3cf7c;font-weight:800">{item["line"]:g} {e(item["market"])}</div><div>Historical model: <b>{item["projection"]:.1f}</b></div><div>{e(rates)}</div><small>Historical counts only · price and injury status unverified</small></div>',unsafe_allow_html=True)
-        return
-    st.caption('No explicit player lines matched. Showing hypothetical comparisons instead.')
+    else:
+        st.caption('No explicit player lines matched. Showing independent research instead.')
     # One candidate per player, fixed priority order rather than choosing the most flattering stat.
     trends=[]
+    matched_ids={rows[0]['id'] for _,rows,_ in listed}
     for minutes,rows,game in profiles:
-        for stat in ('PTS','REB','AST','PRA','3PM'):
+        if rows[0]['id'] in matched_ids: continue
+        for stat in ('PTS','REB','AST','PRA','3PM','STL','BLK'):
             item=paper_benchmark(rows,stat)
             if item:
                 trends.append((item,rows,game))
                 break
     trends.sort(key=lambda x:(-x[0]['hits'][0][0],-x[0]['hits'][1][0],-len(x[1]),x[1][0]['name']))
-    st.caption('Paper trend screen only · Hypothetical stat benchmark from older games; last five held out when setting line. Not an available prop or verified value.')
+    st.caption('Independent player trends · Paper trend screen only · Hypothetical stat benchmark from older games; last five held out when setting line. Not an available prop or verified value.')
     more=st.checkbox('Show more player research',key='v85_more_players') if len(trends)>4 else False
     if not trends: st.info('No qualifying historical stat trends in the available sample.')
     for i,(item,rows,game) in enumerate(trends if more else trends[:4]):
