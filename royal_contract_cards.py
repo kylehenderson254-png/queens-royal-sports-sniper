@@ -1,10 +1,10 @@
-"""Read-only compact V8.4 research view; no orders or journal writes."""
+"""Read-only compact V8.5 research view; no orders or journal writes."""
 import html
 import math
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from statistics import mean
+from statistics import mean, median
 import streamlit as st
 from royal_nba_research import fetch, parse_box, summarize, MARKETS
 
@@ -114,6 +114,23 @@ def qualifies(r, m, price, experimental_value):
     v = experimental_value(r, m, price)
     return bool(v and v[1] is not None and v[0] >= .60 and v[1] >= .07)
 
+def paper_benchmark(rows, market):
+    # Construct a historical comparison line without using the latest five games.
+    # This is a descriptive trend screen, not an exchange contract or validated forecast.
+    values=[r[market] for r in rows[:20]]
+    if len(values)<10: return None
+    line=math.floor(median(values[5:]))+0.5
+    recent=values[:5]
+    over=sum(v>line for v in recent)
+    direction='OVER' if over>=4 else 'UNDER' if over<=1 else None
+    if direction is None: return None
+    hits=lambda v: sum(x>line if direction=='OVER' else x<line for x in v)
+    if hits(values[:10])<6: return None
+    projection=.4*mean(recent)+.6*mean(values)
+    if (projection-line)*(1 if direction=='OVER' else -1)<=0: return None
+    return dict(market=market,line=line,direction=direction,projection=projection,
+                hits=[(hits(values[:n]),len(values[:n])) for n in (5,10,20)])
+
 def render_compact(candidates, active, index, selected, today, league_mark,
                    projection_summary, experimental_value, fresh_research_price,
                    local, parse_date, utc, poly_quote):
@@ -125,7 +142,7 @@ def render_compact(candidates, active, index, selected, today, league_mark,
         return (x[2].get('confidence')!='RESEARCH B', -(v[0] if v else 0),x[1]['start'])
     eligible.sort(key=rank)
     st.subheader('👑 Top team research')
-    st.caption(f'{len(eligible)} upcoming forecasts · Paper research only · V8.4 cards')
+    st.caption(f'{len(eligible)} upcoming forecasts · Paper research only · V8.5 cards')
     show_teams=st.checkbox('Show more team forecasts',key='v84_more_teams') if len(eligible)>4 else False
     cards=[]
     for i,(_,m,r,price,slug,status,both) in enumerate(eligible):
@@ -146,13 +163,16 @@ def render_compact(candidates, active, index, selected, today, league_mark,
         link = f'<a href="https://polymarket.us/event/{e(slug)}" target="_blank" rel="noopener noreferrer">Event ↗</a>' if slug and __import__('re').fullmatch(r'[a-zA-Z0-9_-]+',slug) else ''
         royal=qualifies(r,m,p,experimental_value)
         crown='👑 ' if royal else ''
-        tier='QUEEN • PAPER CANDIDATE' if royal else 'STANDARD FORECAST'
-        border='border:2px solid #ddb650;' if royal else ''
+        tier="👑 QUEEN'S PICK · PAPER ONLY" if royal else 'STANDARD FORECAST'
+        border='border:2px solid #ddb650;box-shadow:0 0 12px #ddb65055;' if royal else ''
+        tier_color='#f3cf7c' if royal else '#cbb7e1'
+        listed=' · '.join([str(r.get('market_spread','Unverified'))]+r.get('listed_total_labels',[]))
         v=experimental_value(r,m,p) if p is not None else None
         detail=f'Experimental model: {v[0]:.0%} · gross gap {v[1]*100:+.1f} pts (before fees)' if v and v[1] is not None else 'Contract value not verified'
-        cards.append((royal, f'<div class="rc81" style="{border}"><small>{e(tier)}</small><br><small>{league_mark(m["sport"])} · {e(local(m["start"]))}</small><div class="main">{img}{crown}{e(r["selection"])} · WIN</div><div>{e(m["away"])} vs {e(m["home"])}</div><div style="font-size:25px;font-weight:800;color:{quote_color}">{e(quote_label)}</div><div>Projected score: <b>{e(projected)}</b></div><div>Model margin: {e(margin)} · Total: {e(total)}</div><small>{e(r["confidence"])} · {"Preview" if r.get("preview") else "Locked forecast"}</small><div>{link}</div><small>Research: historical scores, venue and opponent adjustment.</small><br><small>{e(detail)}</small></div>'))
+        cards.append((royal, f'<div class="rc81" style="{border}"><div style="font-weight:800;color:{tier_color}">{e(tier)}</div><br><small>{league_mark(m["sport"])} · {e(local(m["start"]))}</small><div class="main">{img}{crown}{e(r["selection"])} · WIN</div><div>{e(m["away"])} vs {e(m["home"])}</div><div style="font-size:25px;font-weight:800;color:{quote_color}">{e(quote_label)}</div><div>Projected score: <b>{e(projected)}</b></div><div>Model margin: {e(margin)} · Total: {e(total)}</div><small>{e(r["confidence"])} · {"Preview" if r.get("preview") else "Locked forecast"}</small><div>{link}</div><small>Research: historical scores, venue and opponent adjustment.</small><br><small>{e(detail)}</small><br><small>Listed lines: {e(listed)}</small></div>'))
     cards.sort(key=lambda item: not item[0])
     st.caption(f"{sum(royal for royal,_ in cards)} Queen paper candidates · All matched winner markets queued; fresh quote + experimental model screen; not calibrated, injuries unverified.")
+    if not any(royal for royal,_ in cards): st.caption("No qualified Queen team candidates in this snapshot.")
     for i,(_,markup) in enumerate(cards if show_teams else cards[:4]):
         if i%4==0: cols=st.columns(4)
         with cols[i%4]: st.markdown(markup,unsafe_allow_html=True)
@@ -177,14 +197,20 @@ def render_compact(candidates, active, index, selected, today, league_mark,
         if minutes<20: continue
         profiles.append((minutes,rows,game))
     profiles.sort(key=lambda x:(-min(len(x[1]),20),-x[0],x[1][0]['name']))
-    st.caption(f'{ok}/{total} box scores retrieved · Earliest four matchups · Historical profiles only; player availability and market lines unverified')
-    more=st.checkbox('Show more player profiles (research only)',key='v84_more_players') if len(profiles)>4 else False
-    for i,(minutes,rows,game) in enumerate(profiles if more else profiles[:4]):
+    st.caption(f'{ok}/{total} box scores retrieved · Earliest four matchups · Player availability unverified')
+    # One candidate per player, fixed priority order rather than choosing the most flattering stat.
+    trends=[]
+    for minutes,rows,game in profiles:
+        item=paper_benchmark(rows,'PTS')
+        if item: trends.append((item,rows,game))
+    trends.sort(key=lambda x:(-x[0]['hits'][0][0],-x[0]['hits'][1][0],-len(x[1]),x[1][0]['name']))
+    st.caption('Paper trend screen only · Hypothetical points benchmark from older games; last five held out when setting line. Not an available prop or verified value.')
+    more=st.checkbox('Show more player research',key='v85_more_players') if len(trends)>4 else False
+    if not trends: st.info('No qualifying historical points trends in the available sample.')
+    for i,(item,rows,game) in enumerate(trends if more else trends[:4]):
         if i%4==0: cols=st.columns(4)
-        stats={k:summarize(rows,k) for k in ('PTS','REB','AST','PRA')}
-        # Report a descriptive historical range, not an invented market line or over/under pick.
-        values=sorted(r['PTS'] for r in rows[:10])
-        low,high=values[int(.2*(len(values)-1))],values[int(.8*(len(values)-1))]
+        rates=' · '.join(f'L{n}: {h}/{count}' for n,(h,count) in zip((5,10,20),item['hits']))
+        direction=e(item['direction']); line=item['line']; projection=item['projection']
         with cols[i%4]:
-            st.markdown(f'<div class="rc81"><small>{e(game[0])} · {e(local(game[2]))}</small><div class="main">{e(rows[0]["name"])}</div><div>PTS <b>{stats["PTS"]["Avg10"]}</b> · REB <b>{stats["REB"]["Avg10"]}</b> · AST <b>{stats["AST"]["Avg10"]}</b></div><div>PRA <b>{stats["PRA"]["Avg10"]}</b> · Recent minutes {minutes:.1f}</div><div>Historical points range (central sample): {low}–{high}</div><small>{len(rows)} games · Research only · No verified prop</small></div>',unsafe_allow_html=True)
-    if not profiles: st.caption('No player profiles with at least 8 completed games and sufficient recent minutes yet.')
+            st.markdown(f'<div class="rc81"><small>HISTORICAL TREND · PAPER ONLY</small><br><small>{e(game[0])} · {e(local(game[2]))}</small><div class="main">{e(rows[0]["name"])}</div><div style="font-size:21px;color:#f3cf7c;font-weight:800">{direction} {line:g} PTS</div><div>Historical model: <b>{projection:.1f}</b></div><div>{e(rates)}</div><small>Hypothetical line · Price, roster and injuries unverified</small></div>',unsafe_allow_html=True)
+    if not profiles: st.caption('No player profiles with sufficient recent history yet.')
