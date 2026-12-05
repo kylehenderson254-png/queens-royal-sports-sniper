@@ -1,4 +1,4 @@
-"""Read-only compact V8.8 research view; no orders or journal writes."""
+"""Read-only compact V8.9 research view; no orders or journal writes."""
 import html
 import math
 import re
@@ -136,23 +136,29 @@ def paper_benchmark(rows, market):
 def _norm_name(value):
     return ' '.join(re.findall(r'[a-z0-9]+',unicodedata.normalize('NFKD',str(value)).encode('ascii','ignore').decode().lower()))
 
+def _prop_title(title):
+    # Integer at-least thresholds are equivalent to over N minus 0.5 for integer stats.
+    m=re.fullmatch(r'Will (.+?) record at least (\d+) (points|(?:total )?rebounds|assists|combined points, rebounds and assists|(?:made )?three pointers|three pointers made|3 pointers made) in (.+?)\?',title,re.I)
+    if m:
+        labels={'points':'PTS','rebounds':'REB','total rebounds':'REB','assists':'AST','combined points, rebounds and assists':'PRA','three pointers':'3PM','made three pointers':'3PM','three pointers made':'3PM','3 pointers made':'3PM'}
+        n=int(m[2])
+        return (m[1],labels[m[3].lower()],n-.5,n) if n>0 else None
+    m=re.fullmatch(r'(.+?)\s+(Points Rebounds Assists|Points|Rebounds|Assists|Three Pointers Made|Three Pointers|3 Pointers Made)\s+(?:Over|Under|O/U)\s+(\d+\.5)\s*\??',title,re.I)
+    labels={'points':'PTS','rebounds':'REB','assists':'AST','points rebounds assists':'PRA','three pointers':'3PM','three pointers made':'3PM','3 pointers made':'3PM'}
+    return (m[1],labels[m[2].lower()],float(m[3]),None) if m else None
+
 def listed_prop(market, rows):
     if not isinstance(market,dict) or market.get('active') is not True or market.get('closed') is True or market.get('hidden') is True: return None
-    name = _norm_name(rows[0]['name'])
-    labels = {'points':'PTS','rebounds':'REB','assists':'AST','points rebounds assists':'PRA','three pointers':'3PM','three pointers made':'3PM','3 pointers made':'3PM'}
-    # Intentionally narrow parser: reject alternate periods, ambiguous titles and integer lines.
-    title = str(market.get('question') or market.get('title') or '')
-    m = re.fullmatch(r'(.+?)\s+(Points Rebounds Assists|Points|Rebounds|Assists|Three Pointers Made|Three Pointers|3 Pointers Made)\s+(?:Over|Under|O/U)\s+(\d+\.5)\s*\??',title,re.I)
-    if not m or _norm_name(m[1]) != name: return None
-    stat=labels.get(m[2].lower())
+    parsed=_prop_title(str(market.get('question') or market.get('title') or ''))
+    if not parsed or _norm_name(parsed[0]) != _norm_name(rows[0]['name']): return None
+    _,stat,line,threshold=parsed
     typ=str(market.get('sportsMarketType') or '').lower()
     if not typ.startswith('basketball_player_') or any(x in typ for x in ('quarter','half','period')): return None
-    line=float(m[3])
     try:
         raw=market.get('line'); raw=raw.get('value') if isinstance(raw,dict) else raw
-        if float(raw)!=line: return None
+        if float(raw) not in ((line,threshold) if threshold is not None else (line,)): return None
     except (ValueError,TypeError): return None
-    vals=[r[stat] for r in rows[:20]]
+    vals=[r[stat] for r in rows[:20] if stat in r and r[stat] is not None]
     if len(vals)<8: return None
     return dict(market=stat,line=line,projection=.4*mean(vals[:5])+.6*mean(vals),hits=[(sum(v>line for v in vals[:n]),len(vals[:n])) for n in (5,10,20)])
 
@@ -206,15 +212,16 @@ def prop_rejection(market, profiles):
     if not typ.startswith('basketball_player_'): return 'Unsupported or missing player market type'
     if any(x in typ for x in ('quarter','half','period')): return 'Partial game market'
     title=str(market.get('question') or market.get('title') or '')
-    m=re.fullmatch(r'(.+?)\s+(Points Rebounds Assists|Points|Rebounds|Assists|Three Pointers Made|Three Pointers|3 Pointers Made)\s+(?:Over|Under|O/U)\s+(\d+\.5)\s*\??',title,re.I)
-    if not m: return 'Title format not supported'
-    candidates=[r for r in profiles if _norm_name(r[0]['name'])==_norm_name(m[1])]
+    parsed=_prop_title(title)
+    if not parsed: return 'Title format not supported'
+    candidates=[r for r in profiles if _norm_name(r[0]['name'])==_norm_name(parsed[0])]
     if not candidates: return 'No exact player history match'
     try:
         raw=market.get('line'); raw=raw.get('value') if isinstance(raw,dict) else raw
-        if float(raw)!=float(m[3]): return 'Title and line field disagree'
+        if float(raw) not in ((parsed[2],parsed[3]) if parsed[3] is not None else (parsed[2],)): return 'Title and line field disagree'
     except (TypeError,ValueError): return 'Missing numeric line field'
     return 'Matched' if any(listed_prop(market,r) for r in candidates) else 'Insufficient usable history'
+
 
 
 def render_compact(candidates, active, index, selected, today, league_mark,
@@ -228,7 +235,7 @@ def render_compact(candidates, active, index, selected, today, league_mark,
         return (x[2].get('confidence')!='RESEARCH B', -(v[0] if v else 0),x[1]['start'])
     eligible.sort(key=rank)
     st.subheader("👑 Queen's Team Research")
-    st.caption(f'{len(eligible)} upcoming forecasts · Paper research only · V8.8 cards')
+    st.caption(f'{len(eligible)} upcoming forecasts · Paper research only · V8.9 cards')
     show_teams=st.checkbox('Show more team forecasts',key='v84_more_teams') if len(eligible)>4 else False
     cards=[]
     for i,(_,m,r,price,slug,status,both) in enumerate(eligible):
@@ -316,7 +323,7 @@ def render_compact(candidates, active, index, selected, today, league_mark,
         profiles.append((minutes,rows,game))
     profiles.sort(key=lambda x:(-min(len(x[1]),20),-x[0],x[1][0]['name']))
     st.caption(f'{ok}/{total} box scores retrieved · Earliest four matchups · Player availability unverified')
-    # Use only explicit full-name, stat, half-point line and matched pregame event.
+    # Use explicit full-name, stat, verified threshold and matched pregame event.
     listed = []
     matched_games = {}
     for sport, game in active:
