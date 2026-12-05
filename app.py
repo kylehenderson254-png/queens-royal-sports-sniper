@@ -10,7 +10,7 @@ import time
 import threading
 import streamlit as st
 
-st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.8 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.9 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
 # Optional emergency offline switch; normal operation uses the existing journal.
 DATABASE_OFFLINE = os.getenv("ROYAL_DATABASE_OFFLINE", "false").lower() in ("1", "true", "yes")
 CT = ZoneInfo("America/Chicago")
@@ -772,7 +772,7 @@ class RoyalQuoteCache:
             except Exception as exc: q,status,ts=None,type(exc).__name__,time.time()
             e['future']=None; e['status']=status; e['ok']=q is not None
             if q is not None: e['q']=q; e['ts']=ts
-            e['next']=now+(45 if q is not None else 60 if '429' in status else 15)
+            e['next']=now+(30 if q is not None else 60 if '429' in status else 15)
             if '429' in status: self.pause_until=max(self.pause_until,now+60)
         for key in list(self.entries):
             e=self.entries[key]
@@ -782,7 +782,7 @@ class RoyalQuoteCache:
         due=[(slug,e) for slug,e in self.entries.items() if e['lease']>now and e['future'] is None and e['next']<=now]
         if due:
             # Priority 0 = locked winner; then other research. Oldest dispatch first.
-            slug,e=min(due,key=lambda pair:(pair[1]['priority'],pair[1]['last'],pair[0]))
+            slug,e=min(due,key=lambda pair:(pair[1]['last'],pair[1]['priority'],pair[0]))
             e['last']=now; e['future']=self.pool.submit(self._fetch,slug); self.next_request=now+5
     def _run(self):
         while True:
@@ -1384,12 +1384,29 @@ def dashboard():
         st.caption('NHL is research-only; all its outcomes remain in the journal. Same-day eligible winner forecasts are recorded regardless of margin; historical records retain their original selection rules. Spread quotes are informational; player-yardage selections withheld until player models are validated. Opposite-team estimates do not model ties or voids. Live scores only; no live predictions.')
     elif page=='Results':
         if rows and saved:
-            view=st.selectbox('Results filter',['All','Graded','Pending'])
-            shown=[dict(r,grading_status=pending_status(r,index)) for r in rows if view=='All' or (view=='Pending')==(r['result']=='PENDING')]
-            for r in sorted(shown,key=lambda r:r.get('start',''),reverse=True)[:100]:
-                e=lambda v:html.escape(str(v),quote=True)
-                result=r['grading_status'] if r['result']=='PENDING' else r['result']; color={'WIN':'#62d6a1','LOSS':'#ff8585'}.get(result,'#e9c46a')
-                st.markdown(f'<div class="royal-record"><div><b>{e(r["selection"])}</b><small>{e(r["sport"])} · {e(r["kind"])} · {e(local(r["start"]))}</small></div><b style="color:{color}">{e(result)}</b></div>',unsafe_allow_html=True)
+            st.subheader('Performance summary')
+            for label, days in [('Yesterday',1),('Last 7 days',7),('All time',None)]:
+                group=[]
+                for row in rows:
+                    stamp=parse_date(row.get('start'))
+                    day=stamp.astimezone(CT).date() if stamp else None
+                    if days is None or (day is not None and (day==today-timedelta(days=1) if days==1 else today-timedelta(days=6)<=day<=today)):
+                        group.append(row)
+                wins=sum(r['result']=='WIN' for r in group)
+                losses=sum(r['result']=='LOSS' for r in group)
+                cols=st.columns(4)
+                cols[0].metric(label+' wins',wins)
+                cols[1].metric('Losses',losses)
+                cols[2].metric('Accuracy',f'{wins/(wins+losses):.1%}' if wins+losses else '—')
+                cols[3].metric('Pending',sum(r['result']=='PENDING' for r in group))
+            st.caption('Accuracy excludes pending and other outcomes; not a profitability measure.')
+            with st.expander('Full pick history',expanded=False):
+                view=st.selectbox('Results filter',['All','Graded','Pending'])
+                shown=[dict(r,grading_status=pending_status(r,index)) for r in rows if view=='All' or (view=='Pending')==(r['result']=='PENDING')]
+                for r in sorted(shown,key=lambda r:r.get('start',''),reverse=True):
+                    e=lambda v:html.escape(str(v),quote=True)
+                    result=r['grading_status'] if r['result']=='PENDING' else r['result']; color={'WIN':'#62d6a1','LOSS':'#ff8585'}.get(result,'#e9c46a')
+                    st.markdown(f'<div class="royal-record"><div><b>{e(r["selection"])}</b><small>{e(r["sport"])} · {e(r["kind"])} · {e(local(r["start"]))}</small></div><b style="color:{color}">{e(result)}</b></div>',unsafe_allow_html=True)
         else: st.info('No verified saved results available.')
         with st.expander('Data and journal diagnostics'):
             st.dataframe(diagnostics, hide_index=True)
