@@ -63,17 +63,28 @@ def render():
     game=st.selectbox("Select game",list(games),format_func=lambda g:g[2]+" @ "+g[1],key="parlay_game_"+sport)
     items=games[game]
     st.markdown("**"+game[2]+" @ "+game[1]+"**")
-    markets=sorted({str(r.get("market_key") or "Unknown") for r in items})
-    market=st.selectbox("Stat category",["All"]+markets,format_func=lambda x:x.replace("player_","").replace("_"," ").title(),key="parlay_market_"+sport)
-    sources=sorted({str(r.get("bookmaker") or "Unknown") for r in items})
-    source=st.selectbox("Platform",["All"]+sources,key="parlay_source_"+sport)
-    search=st.text_input("Find player",key="parlay_player_"+sport).strip().casefold()
-    shown=[]
-    for r in items:
-        player=str(r.get("player") or r.get("player_name") or "Unknown")
-        if market!="All" and r.get("market_key")!=market: continue
-        if source!="All" and r.get("bookmaker")!=source: continue
-        if search and search not in player.casefold(): continue
-        shown.append({"Player":player,"Stat":r.get("market") or r.get("market_key"),"Period":r.get("period") or "UNKNOWN","Line":r.get("line"),"Over (API)":r.get("over_price"),"Under (API)":r.get("under_price"),"Platform":r.get("bookmaker"),"Updated UTC":r.get("last_update")})
-    st.caption("DFS API prices may be normalized, not actual slip payouts. Verify on the platform. No model probabilities or locked recommendations yet.")
-    st.dataframe(shown,hide_index=True,use_container_width=True)
+    st.info("NO QUALIFIED LOCKS — player history, availability and price value have not yet been joined and validated.")
+    st.caption("Browse actual offers below; these are not ranked picks.")
+    with st.expander("Browse player offers", expanded=False):
+        markets=sorted({str(r.get("market_key") or "Unknown") for r in items})
+        filters=st.columns(3)
+        market=filters[0].selectbox("Stat category",["All"]+markets,format_func=lambda x:x.replace("player_","").replace("_"," ").title(),key="parlay_market_"+sport)
+        sources=sorted({str(r.get("bookmaker") or "Unknown") for r in items})
+        source=filters[1].selectbox("Platform",["All"]+sources,key="parlay_source_"+sport)
+        search=filters[2].text_input("Find player",key="parlay_player_"+sport).strip().casefold()
+        shown=[]
+        for r in items:
+            player=str(r.get("player") or r.get("player_name") or "Unknown")
+            if market!="All" and r.get("market_key")!=market: continue
+            if source!="All" and r.get("bookmaker")!=source: continue
+            if search and search not in player.casefold(): continue
+            shown.append({"Player":player,"Stat":r.get("market") or r.get("market_key"),"Period":r.get("period") or "UNKNOWN","Line":r.get("line"),"Over (API)":r.get("over_price"),"Under (API)":r.get("under_price"),"Platform":r.get("bookmaker"),"Updated UTC":r.get("last_update")})
+        st.caption("DFS API prices may be normalized, not actual slip payouts. Verify on the platform. No model probabilities or locked recommendations yet.")
+        if st.checkbox("Show entire filtered board",key="parlay_full_"+sport):
+            st.dataframe(shown,hide_index=True,use_container_width=True)
+        if shown:
+            names=sorted({r["Player"] for r in shown if r["Player"]!="Unknown"})
+            st.caption(f"{len(names)} distinct players • {len(shown)} offers")
+            if names:
+                player=st.selectbox("Compare one player",names,key="parlay_compare_"+sport)
+                st.dataframe([r for r in shown if r["Player"]==player],hide_index=True,use_container_width=True)
