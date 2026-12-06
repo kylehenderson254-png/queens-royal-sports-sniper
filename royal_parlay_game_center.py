@@ -42,14 +42,40 @@ def render():
     if not schedule:
         st.info("No scheduled games returned for today.")
         return
-    st.caption("Today’s games • Central time")
-    with st.expander("Full daily schedule", expanded=False):
-        for g in schedule:
-            st.caption(g["away"]+" @ "+g["home"]+"  •  "+g["time"]+"  •  "+g["tv"])
-    idx=st.selectbox("Select game",range(len(schedule)),format_func=lambda i:schedule[i]["away"]+" @ "+schedule[i]["home"]+" | "+schedule[i]["time"]+" · "+schedule[i]["tv"],key="daily_game_"+sport)
-    selected=schedule[idx]
-    st.markdown("**"+selected["away"]+" @ "+selected["home"]+"**")
-    st.caption(selected["time"]+" · "+selected["tv"]+" · "+selected["status"])
+    selection_key="royal_fixture_"+sport+"_"+str(today)
+    selected=next((g for g in schedule if g["id"]==st.session_state.get(selection_key)),None)
+    if selected is None:
+        st.markdown("### Today's matchups")
+        st.caption("Central time • Select a matchup • No paid requests")
+        for start in range(0,len(schedule),3):
+            cols=st.columns(3)
+            for col,g in zip(cols,schedule[start:start+3]):
+                with col:
+                    with st.container(border=True):
+                        st.caption(g["time"]+" · "+g["tv"])
+                        for side in ("away","home"):
+                            logo,name=st.columns([1,5])
+                            if g.get(side+"_logo"):
+                                logo.image(g[side+"_logo"],width=36)
+                            name.markdown("**"+g[side]+"**")
+                        st.caption(g["status"])
+                        if st.button("Open matchup",key="fixture_"+sport+"_"+g["id"],use_container_width=True):
+                            st.session_state[selection_key]=g["id"]
+                            st.rerun()
+        return
+    if st.button("← All games",key="royal_back_"+sport):
+        st.session_state.pop(selection_key,None)
+        st.rerun()
+    with st.container(border=True):
+        left,mid,right=st.columns([1,2,1])
+        if selected.get("away_logo"):
+            left.image(selected["away_logo"],width=64)
+        left.markdown("**"+selected["away"]+"**")
+        mid.markdown("### VS")
+        mid.caption(selected["time"]+" · "+selected["tv"]+" · "+selected["status"])
+        if selected.get("home_logo"):
+            right.image(selected["home_logo"],width=64)
+        right.markdown("**"+selected["home"]+"**")
     snapshot_key="parlay_selected_"+sport+"_"+selected["id"]
     if st.button("Load / refresh selected game (3 credits if not cached)",key="parlay_load"):
         try:
@@ -129,7 +155,8 @@ def day_schedule(sport,day):
         if local_day(e.get("date"))!=day: continue
         c=e["competitions"][0]
         teams={x["homeAway"]:x["team"]["displayName"] for x in c["competitors"]}
+        logos={x["homeAway"]:x["team"].get("logo","") for x in c["competitors"]}
         networks=sorted({n for b in c.get("broadcasts",[]) for n in b.get("names",[]) if n})
         dt=datetime.fromisoformat(e["date"].replace("Z","+00:00")).astimezone(ZoneInfo("America/Chicago"))
-        out.append({"id":e["id"],"home":teams["home"],"away":teams["away"],"time":dt.strftime("%I:%M %p CT"),"tv":", ".join(networks) or "Not listed","status":e.get("status",{}).get("type",{}).get("description","Unknown"),"sort":dt.isoformat()})
+        out.append({"id":e["id"],"home":teams["home"],"away":teams["away"],"time":dt.strftime("%I:%M %p CT"),"tv":", ".join(networks) or "Not listed","status":e.get("status",{}).get("type",{}).get("description","Unknown"),"sort":dt.isoformat(),"home_logo":logos.get("home"),"away_logo":logos.get("away")})
     return sorted(out,key=lambda g:g["sort"])
