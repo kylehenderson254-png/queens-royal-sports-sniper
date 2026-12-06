@@ -1,5 +1,7 @@
 """Read-only game-scoped prop browser. No journal or orders."""
 import os
+from zoneinfo import ZoneInfo
+from datetime import timedelta
 from datetime import datetime, timezone
 import requests
 import streamlit as st
@@ -14,9 +16,9 @@ def key():
         return os.getenv("PARLAY_API_KEY", "")
 
 @st.cache_data(ttl=900, show_spinner=False)
-def board(sport, _key):
+def board(sport, event_id, _key):
     r = requests.get("https://parlay-api.com/v1/sports/"+SPORTS[sport]+"/props",
-        headers={"X-API-Key":_key}, params={"bookmakers":BOOKS,"limit":5000}, timeout=25)
+        headers={"X-API-Key":_key}, params={"bookmakers":BOOKS,"limit":10000,"eventId":event_id}, timeout=25)
     if r.status_code != 200:
         raise RuntimeError("Provider HTTP "+str(r.status_code))
     rows = r.json()
@@ -31,38 +33,44 @@ def render():
     if not key():
         st.info("Add PARLAY_API_KEY to the running Streamlit app secrets. GitHub Actions secrets do not transfer to Streamlit.")
         return
-    if st.button("Load / refresh "+sport+" board (3 credits if not cached)",key="parlay_load"):
+    today=datetime.now(ZoneInfo("America/Chicago")).date()
+    try:
+        schedule=day_schedule(sport,str(today))
+    except Exception:
+        st.error("Schedule unavailable. Try again later.")
+        return
+    if not schedule:
+        st.info("No scheduled games returned for today.")
+        return
+    st.dataframe([{"Matchup":g["away"]+" @ "+g["home"],"Central time":g["time"],"Broadcast":g["tv"],"Status":g["status"]} for g in schedule],hide_index=True,use_container_width=True)
+    idx=st.selectbox("Select game",range(len(schedule)),format_func=lambda i:schedule[i]["away"]+" @ "+schedule[i]["home"]+" | "+schedule[i]["time"],key="daily_game_"+sport)
+    selected=schedule[idx]
+    st.markdown("**"+selected["away"]+" @ "+selected["home"]+" · "+selected["tv"]+"**")
+    snapshot_key="parlay_selected_"+sport+"_"+selected["id"]
+    if st.button("Load / refresh selected game (3 credits if not cached)",key="parlay_load"):
         try:
-            st.session_state["parlay_board_"+sport]=board(sport,key())
+            events=event_list(sport,str(today),key())
+            matches=[e for e in events if norm(e.get("home_team"))==norm(selected["home"]) and norm(e.get("away_team"))==norm(selected["away"]) and local_day(e.get("commence_time"))==str(today)]
+            ids={str(e.get("canonical_event_id") or e.get("id") or e.get("event_id")) for e in matches}
+            ids.discard("None")
+            if len(ids)!=1:
+                st.warning("No unique provider fixture match; no paid prop request made.")
+            else:
+                st.session_state[snapshot_key]=board(sport,next(iter(ids)),key())
         except Exception:
-            st.error("Provider request failed. Check key, quota or service status.")
-    snapshot=st.session_state.get("parlay_board_"+sport)
+            st.error("Provider request failed. Check quota or service status.")
+    snapshot=st.session_state.get(snapshot_key)
     if not snapshot:
-        st.caption("Load the board to begin.")
+        st.caption("Load this game's offers when needed.")
         return
     rows,headers,stamp=snapshot
     st.caption("Snapshot "+stamp+" | Credits remaining: "+str(headers.get("x-requests-remaining") or "unknown"))
     if any(str(headers.get(k)).lower() not in ("none","false","0","") for k in ("x-result-has-more","x-result-truncated","x-result-degraded")):
         st.warning("Partial or degraded board; additional offers may exist.")
-    games={}
-    unmatched=0
-    for r in rows:
-        if not isinstance(r,dict): continue
-        home,away=r.get("home_team"),r.get("away_team")
-        event=r.get("canonical_event_id") or r.get("event_id")
-        if not home or not away or not event:
-            unmatched+=1
-            continue
-        ident=(str(event),str(home),str(away))
-        games.setdefault(ident,[]).append(r)
-    if unmatched:
-        st.caption(f"{unmatched} rows excluded because fixture identity was not verified.")
-    if not games:
-        st.info("No verified fixture-linked props in this snapshot.")
+    items=[r for r in rows if isinstance(r,dict) and norm(r.get("home_team"))==norm(selected["home"]) and norm(r.get("away_team"))==norm(selected["away"])]
+    if not items:
+        st.info("No verified fixture-linked offers returned.")
         return
-    game=st.selectbox("Select game",list(games),format_func=lambda g:g[2]+" @ "+g[1],key="parlay_game_"+sport)
-    items=games[game]
-    st.markdown("**"+game[2]+" @ "+game[1]+"**")
     st.info("NO QUALIFIED LOCKS — player history, availability and price value have not yet been joined and validated.")
     st.caption("Browse actual offers below; these are not ranked picks.")
     with st.expander("Browse player offers", expanded=False):
@@ -88,3 +96,36 @@ def render():
             if names:
                 player=st.selectbox("Compare one player",names,key="parlay_compare_"+sport)
                 st.dataframe([r for r in shown if r["Player"]==player],hide_index=True,use_container_width=True)
+
+def norm(value):
+    return " ".join(str(value or "").casefold().split())
+
+def local_day(value):
+    try:
+        return str(datetime.fromisoformat(value.replace("Z","+00:00")).astimezone(ZoneInfo("America/Chicago")).date())
+    except Exception:
+        return ""
+
+@st.cache_data(ttl=900,show_spinner=False)
+def event_list(sport,day,_key):
+    r=requests.get("https://parlay-api.com/v1/sports/"+SPORTS[sport]+"/events",headers={"X-API-Key":_key},timeout=20)
+    r.raise_for_status()
+    data=r.json()
+    if not isinstance(data,list):
+        raise ValueError("Unexpected events response")
+    return data
+
+@st.cache_data(ttl=900,show_spinner=False)
+def day_schedule(sport,day):
+    league={"NFL":"football/nfl","NBA":"basketball/nba"}[sport]
+    r=requests.get("https://site.api.espn.com/apis/site/v2/sports/"+league+"/scoreboard",params={"dates":day.replace("-",""),"limit":100},timeout=20)
+    r.raise_for_status()
+    out=[]
+    for e in r.json().get("events",[]):
+        if local_day(e.get("date"))!=day: continue
+        c=e["competitions"][0]
+        teams={x["homeAway"]:x["team"]["displayName"] for x in c["competitors"]}
+        networks=sorted({n for b in c.get("broadcasts",[]) for n in b.get("names",[]) if n})
+        dt=datetime.fromisoformat(e["date"].replace("Z","+00:00")).astimezone(ZoneInfo("America/Chicago"))
+        out.append({"id":e["id"],"home":teams["home"],"away":teams["away"],"time":dt.strftime("%I:%M %p CT"),"tv":", ".join(networks) or "Not listed","status":e.get("status",{}).get("type",{}).get("description","Unknown"),"sort":dt.isoformat()})
+    return sorted(out,key=lambda g:g["sort"])
