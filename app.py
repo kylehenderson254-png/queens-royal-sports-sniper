@@ -423,7 +423,7 @@ if banners:
     st.markdown(f'<img alt="Royal Sports Sniper" style="display:block;width:100%;height:auto;max-height:180px;object-fit:contain;max-width:none;margin:0 auto;border-radius:12px" src="data:image/{mime};base64,{encoded}">',unsafe_allow_html=True)
 else: st.title('ROYAL SPORTS SNIPER | 254')
 st.caption('V8.8 · CONTRACT RESEARCH · NBA / NFL / NCAAF')
-page=st.segmented_control('View',['Picks','Live','Results'],default='Picks',label_visibility='collapsed') or 'Picks'
+page=st.segmented_control('View',['Picks','Games','Live','Results'],default='Picks',label_visibility='collapsed') or 'Picks'
 def sports_database_url():
     return '' if DATABASE_OFFLINE else royal_secret('QUEEN_DATABASE_URL')
 
@@ -1452,10 +1452,14 @@ def research_heartbeat():
         st.session_state['royal78_initial_wait']=False
         st.rerun()
 
-if page not in ('Picks','Research'):
-    st.session_state['royal787_quotes']={}
-if page!='Live':
-    initial,_,_=royal_elite_worker_789().poll(sports_database_url(),'')
-    st.session_state['royal78_initial_wait']=initial is None
-    research_heartbeat()
-dashboard()
+if page == 'Games':
+    from royal_parlay_game_center import render
+    render()
+else:
+    if page not in ('Picks','Research'):
+        st.session_state['royal787_quotes']={}
+    if page!='Live':
+        initial,_,_=royal_elite_worker_789().poll(sports_database_url(),'')
+        st.session_state['royal78_initial_wait']=initial is None
+        research_heartbeat()
+    dashboard()
