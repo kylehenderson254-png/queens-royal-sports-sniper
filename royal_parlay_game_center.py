@@ -42,10 +42,14 @@ def render():
     if not schedule:
         st.info("No scheduled games returned for today.")
         return
-    st.dataframe([{"Matchup":g["away"]+" @ "+g["home"],"Central time":g["time"],"Broadcast":g["tv"],"Status":g["status"]} for g in schedule],hide_index=True,use_container_width=True)
-    idx=st.selectbox("Select game",range(len(schedule)),format_func=lambda i:schedule[i]["away"]+" @ "+schedule[i]["home"]+" | "+schedule[i]["time"],key="daily_game_"+sport)
+    st.caption("Today’s games • Central time")
+    with st.expander("Full daily schedule", expanded=False):
+        for g in schedule:
+            st.caption(g["away"]+" @ "+g["home"]+"  •  "+g["time"]+"  •  "+g["tv"])
+    idx=st.selectbox("Select game",range(len(schedule)),format_func=lambda i:schedule[i]["away"]+" @ "+schedule[i]["home"]+" | "+schedule[i]["time"]+" · "+schedule[i]["tv"],key="daily_game_"+sport)
     selected=schedule[idx]
-    st.markdown("**"+selected["away"]+" @ "+selected["home"]+" · "+selected["tv"]+"**")
+    st.markdown("**"+selected["away"]+" @ "+selected["home"]+"**")
+    st.caption(selected["time"]+" · "+selected["tv"]+" · "+selected["status"])
     snapshot_key="parlay_selected_"+sport+"_"+selected["id"]
     if st.button("Load / refresh selected game (3 credits if not cached)",key="parlay_load"):
         try:
