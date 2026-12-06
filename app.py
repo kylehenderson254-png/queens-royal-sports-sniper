@@ -1452,9 +1452,41 @@ def research_heartbeat():
         st.session_state['royal78_initial_wait']=False
         st.rerun()
 
+@st.cache_data(ttl=15,show_spinner=False)
+def live_score_snapshot(day):
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        boards=list(pool.map(lambda sport:board_request(sport,day),FOCUS))
+    return boards,utc().isoformat()
+
+@st.fragment(run_every="15s")
+def live_scoreboard():
+    st.subheader("Live scoreboard")
+    today=utc().astimezone(CT).date()
+    boards,stamp=live_score_snapshot(today.strftime("%Y%m%d"))
+    st.caption("ESPN snapshot: "+datetime.fromisoformat(stamp).astimezone(CT).strftime("%I:%M:%S %p CT")+" · Automatic refresh · No paid odds requests")
+    games=[(sport,g) for sport,(items,status) in zip(FOCUS,boards) for g in items if g.get("state")=="in"]
+    failed=[sport for sport,(_,status) in zip(FOCUS,boards) if status!="OK"]
+    if failed: st.warning("Score feed unavailable: "+", ".join(failed))
+    if not games: st.info("No in-progress games returned by the available feeds.")
+    for i,(sport,g) in enumerate(games):
+        if i%3==0: cols=st.columns(3)
+        with cols[i%3]:
+            esc=lambda x:html.escape(str(x),quote=True)
+            teams=[]
+            for t in g.get("teams",[]):
+                u=g.get("logos",{}).get(t,"") or ""
+                logo=f'<img src="{esc(u)}" width="32" height="32">' if u.startswith("https://") else ""
+                teams.append(f'<div class="live-team">{logo}<span>{esc(t)}</span><b>{esc(g.get("scores",{}).get(t,"—"))}</b></div>')
+            st.markdown(f'<div class="royal-live-card"><small>{esc(sport)} · {esc(g.get("detail","In progress"))}</small>{"".join(teams)}</div>',unsafe_allow_html=True)
+
 if page == 'Games':
     from royal_parlay_game_center import render
     render()
+elif page == 'Live':
+    st.session_state['royal787_quotes']={}
+    live_scoreboard()
+    with st.expander('Existing pregame selection monitor',expanded=False):
+        dashboard()
 else:
     if page not in ('Picks','Research'):
         st.session_state['royal787_quotes']={}
