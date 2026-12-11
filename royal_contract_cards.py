@@ -270,7 +270,8 @@ def render_compact(candidates, active, index, selected, today, league_mark,
         if i%4==0: cols=st.columns(4)
         with cols[i%4]: st.markdown(markup,unsafe_allow_html=True)
     if not eligible: st.info('No upcoming team forecasts with sufficient history.')
-    if selected not in ('All','NBA'): return
+    # Team-only release: player research disabled before any player data requests.
+    return
     st.subheader('NBA player contract research')
     events, market_error = poly_league('NBA')
     # Enrich only uniquely matched upcoming games, preserving league identity fields.
