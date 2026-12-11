@@ -10,7 +10,7 @@ import time
 import threading
 import streamlit as st
 
-st.set_page_config(page_title="ROYAL SPORTS SNIPER V8.9 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="ROYAL SPORTS SNIPER V9 | 254", page_icon="👑", layout="wide", initial_sidebar_state="collapsed")
 # Optional emergency offline switch; normal operation uses the existing journal.
 DATABASE_OFFLINE = os.getenv("ROYAL_DATABASE_OFFLINE", "false").lower() in ("1", "true", "yes")
 CT = ZoneInfo("America/Chicago")
@@ -420,9 +420,9 @@ if banners:
     banner=sorted(banners)[0]
     mime='jpeg' if banner.suffix.lower() in ('.jpg','.jpeg') else banner.suffix.lower()[1:]
     encoded=base64.b64encode(banner.read_bytes()).decode()
-    st.markdown(f'<img alt="Royal Sports Sniper" style="display:block;width:100%;height:auto;max-height:180px;object-fit:contain;max-width:none;margin:0 auto;border-radius:12px" src="data:image/{mime};base64,{encoded}">',unsafe_allow_html=True)
+    st.markdown(f'<img alt="Royal Sports Sniper" style="display:block;width:100%;height:auto;object-fit:contain;max-width:none;margin:0 auto;border-radius:12px" src="data:image/{mime};base64,{encoded}">',unsafe_allow_html=True)
 else: st.title('ROYAL SPORTS SNIPER | 254')
-st.caption('V8.8 · CONTRACT RESEARCH · NBA / NFL / NCAAF')
+st.caption('V9 · TEAM RESEARCH · NBA / NFL / NCAAF')
 page=st.segmented_control('View',['Picks','Games','Live','Results'],default='Picks',label_visibility='collapsed') or 'Picks'
 def sports_database_url():
     return '' if DATABASE_OFFLINE else royal_secret('QUEEN_DATABASE_URL')
@@ -1239,6 +1239,21 @@ def dashboard():
             render_compact(candidates, active, index, selected, today, league_mark,
                            projection_summary, experimental_value, fresh_research_price,
                            local, parse_date, utc, poly_quote, poly_league, match_poly_event)
+            with st.expander('Moneyline combination research · paper only', expanded=True):
+                size=st.segmented_control('Distinct games',[2,3,5,10],default=2,key='v9_combo_size') or 2
+                scope=(today.isoformat(),selected,horizon)
+                cache=st.session_state.setdefault('v9_combo_snapshots',{})
+                rebuild=st.button('Refresh research snapshot',key='v9_combo_refresh')
+                if rebuild or scope not in cache:
+                    cache[scope]=research_combo_groups(candidates,utc())
+                groups,count=cache[scope]
+                legs=groups[size]
+                st.caption('Independent experimental margin ranking; not calibrated joint probabilities or executable odds.')
+                if not legs: st.info(f'{count} distinct eligible upcoming forecasts; {size} required.')
+                else:
+                    for leg in legs:
+                        expired=parse_date(leg['start'])<=utc()
+                        st.markdown(f"**{html.escape(leg['selection'])}** · {leg['sport']} · {local(leg['start'])}"+(' · EXPIRED' if expired else ''))
             return
         if page in ('Picks','Research'):
             candidates.sort(key=lambda x:(x[0],x[1]['start']))
@@ -1484,16 +1499,35 @@ if page == 'Games':
     days=st.segmented_control('Schedule',['Today','Next 3 days','Next 7 days'],default='Today',key='team_schedule') or 'Today'
     sport_filter=st.segmented_control('League',['All',*FOCUS],default='All',key='team_schedule_league') or 'All'
     today=utc().astimezone(CT).date()
-    for offset in range({'Today':1,'Next 3 days':3,'Next 7 days':7}[days]):
+    jobs=[(offset,sport) for offset in range({'Today':1,'Next 3 days':3,'Next 7 days':7}[days]) for sport in FOCUS if sport_filter in ('All',sport)]
+    def load_game_day(job):
+        offset,sport=job
+        return board_request(sport,(today+timedelta(days=offset)).strftime('%Y%m%d'))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        responses=list(pool.map(load_game_day,jobs))
+    for offset in sorted({o for o,_ in jobs}):
         day=today+timedelta(days=offset)
         st.markdown('**'+day.strftime('%A, %b %d')+'**')
-        for sport in FOCUS:
-            if sport_filter!='All' and sport_filter!=sport: continue
-            games,status=board_request(sport,day.strftime('%Y%m%d'))
+        items=[]
+        for (o,sport),(games,status) in zip(jobs,responses):
+            if o!=offset: continue
             if status!='OK': st.caption(sport+' · '+str(status))
             for g in games:
-                st.markdown('**'+sport+' · '+html.escape(' vs '.join(g.get('teams',[])))+'** · '+html.escape(str(local(g.get('date'))))+' · '+html.escape(str(g.get('detail',''))))
-            if not games and status=='OK': st.caption(sport+' · No games returned')
+                teams=g.get('teams',[])
+                if len(teams)!=2: continue
+                items.append((sport,g))
+        if not items: st.caption('No games returned for selected leagues.')
+        for i,(sport,g) in enumerate(items):
+            if i%3==0: cols=st.columns(3)
+            parts=[]
+            for t in g['teams']:
+                logo=g.get('logos',{}).get(t,'') or ''
+                img=f'<img src="{html.escape(logo,quote=True)}" width="28" height="28">' if logo.startswith('https://') else ''
+                score=g.get('scores',{}).get(t,'') if g.get('state') in ('in','post') else ''
+                parts.append(f'<div class="rteam">{img}<span>{html.escape(t)}</span><b>{html.escape(str(score))}</b></div>')
+            with cols[i%3]:
+                st.markdown(f'<div class="rgame"><small>{sport} · {html.escape(local(g.get("date")))}</small>{"".join(parts)}<small>{html.escape(str(g.get("detail","")))}</small></div>',unsafe_allow_html=True)
+
 elif page == 'Live':
     st.session_state['royal787_quotes']={}
     live_scoreboard()
