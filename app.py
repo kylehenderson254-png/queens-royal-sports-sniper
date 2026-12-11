@@ -1480,8 +1480,20 @@ def live_scoreboard():
             st.markdown(f'<div class="royal-live-card"><small>{esc(sport)} · {esc(g.get("detail","In progress"))}</small>{"".join(teams)}</div>',unsafe_allow_html=True)
 
 if page == 'Games':
-    from royal_parlay_game_center import render
-    render()
+    st.subheader('Game schedule · NBA / NFL / NCAAF')
+    days=st.segmented_control('Schedule',['Today','Next 3 days','Next 7 days'],default='Today',key='team_schedule') or 'Today'
+    sport_filter=st.segmented_control('League',['All',*FOCUS],default='All',key='team_schedule_league') or 'All'
+    today=utc().astimezone(CT).date()
+    for offset in range({'Today':1,'Next 3 days':3,'Next 7 days':7}[days]):
+        day=today+timedelta(days=offset)
+        st.markdown('**'+day.strftime('%A, %b %d')+'**')
+        for sport in FOCUS:
+            if sport_filter!='All' and sport_filter!=sport: continue
+            games,status=board_request(sport,day.strftime('%Y%m%d'))
+            if status!='OK': st.caption(sport+' · '+str(status))
+            for g in games:
+                st.markdown('**'+sport+' · '+html.escape(' vs '.join(g.get('teams',[])))+'** · '+html.escape(str(local(g.get('date'))))+' · '+html.escape(str(g.get('detail',''))))
+            if not games and status=='OK': st.caption(sport+' · No games returned')
 elif page == 'Live':
     st.session_state['royal787_quotes']={}
     live_scoreboard()
