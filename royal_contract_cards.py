@@ -236,7 +236,7 @@ def render_compact(candidates, active, index, selected, today, league_mark,
     eligible.sort(key=rank)
     st.subheader("👑 Queen's Team Research")
     st.caption(f'{len(eligible)} upcoming forecasts · Paper research only · V8.9 cards')
-    show_teams=st.checkbox('Show more team forecasts',key='v84_more_teams') if len(eligible)>4 else False
+    show_teams=True  # Display all qualifying team forecasts by default.
     cards=[]
     for i,(_,m,r,price,slug,status,both) in enumerate(eligible):
         g=m['game']; projected,margin=projection_summary(r,m)
@@ -266,7 +266,7 @@ def render_compact(candidates, active, index, selected, today, league_mark,
     cards.sort(key=lambda item: not item[0])
     st.caption(f"{sum(royal for royal,_ in cards)} Queen paper candidates · All matched winner markets queued; fresh quote + experimental model screen; not calibrated, injuries unverified.")
     if not any(royal for royal,_ in cards): st.caption("No qualified Queen team candidates in this snapshot.")
-    for i,(_,markup) in enumerate(cards if show_teams else cards[:4]):
+    for i,(_,markup) in enumerate(cards):
         if i%4==0: cols=st.columns(4)
         with cols[i%4]: st.markdown(markup,unsafe_allow_html=True)
     if not eligible: st.info('No upcoming team forecasts with sufficient history.')
