@@ -35,3 +35,20 @@ def test_conflicting_final(pick):
     assert grade_new(pick,dict(g,winner="B")) is None
     assert grade_new(pick,dict(g,scores={"A":21,"B":21})) is None
     assert grade_new(pick,dict(g,winner=None))=="PUSH"
+
+def test_college_summary():
+    from sports_results import historical_final
+    p=dict(r,sport="NCAAF",event_id="123456789")
+    game=dict(g,event_id=p["event_id"])
+    read=lambda event:dict(header=dict(id=event,competitions=[{}]))
+    for bad in (dict(game,event_id="different"),dict(game,winner="B"),dict(game,completed=False)):
+        assert historical_final(p,read,lambda *_:bad) is None
+    assert historical_final(p,read,lambda *_:game)==game
+    assert historical_final(p,lambda _:{"header":{}},lambda *_:game) is None
+
+def test_ticket_history():
+    rows=[dict(r,result="VOID"),dict(r,event_id="2",result="LOSS")]
+    s="ticket,legs,stake,decimal_odds\na,NFL:1:PREGAME:WINNER,7.55,2.5\nb,NFL:2:PREGAME:WINNER,12,1.9\n"
+    assert [x["net"] for x in settle(rows,StringIO(s))]==[0,-12]
+    rows[1]["result"]="PENDING"
+    assert list(settle(rows,StringIO(s)))[1]["net"] is None

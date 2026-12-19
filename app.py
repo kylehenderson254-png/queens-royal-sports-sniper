@@ -306,6 +306,13 @@ def research(sport,today,odds_key):
     odds,odds_status=royal_consensus(sport,hashlib.sha256(odds_key.encode()).hexdigest(),odds_key)
     return games,status,odds,odds_status
 
+@st.cache_data(ttl=3600,show_spinner=False,max_entries=100)
+def college_summary(event):
+    r=requests.get("https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary",
+                   params={"event":event},timeout=4)
+    r.raise_for_status()
+    return {"header":r.json()["header"]}
+
 def recover_pending(index,url):
     if DATABASE_OFFLINE: return
     # Read only; network requests occur outside database transactions.
@@ -334,6 +341,21 @@ def recover_pending(index,url):
             for g in games:
                 key=(sport,g['event_id'])
                 if key not in index or (g.get('completed') and not index[key].get('completed')): index[key]=g
+    from sports_results import historical_final
+    candidates={}
+    for r in pending:
+        k=(r['sport'],r['event_id'])
+        start=parse_date(r.get('start'))
+        if (k[0]=='NCAAF' and start and start<utc()-timedelta(hours=6)
+                and not (index.get(k) or {}).get("completed") and not interruption(index.get(k) or {})):
+            candidates[k]=r
+    def lookup_final(item):
+        k,r=item
+        return k,historical_final(r,college_summary,_score_record)
+    if candidates:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for k,game in pool.map(lookup_final,list(candidates.items())[:9]):
+                if game: index[k]=game
     log.info('Recovery checked %s pending records across %s league/date pairs',len(pending),len(dates))
 
 def pending_status(r,index):

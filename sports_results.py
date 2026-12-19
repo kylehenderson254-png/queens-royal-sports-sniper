@@ -133,3 +133,19 @@ def panel(st,rows):
             st.caption(f"{category} · {len(graded)}/{len(subset)} settled · net USD {net:.2f}" if graded else f"{category} · no settled tickets")
         st.dataframe(results,hide_index=True)
         st.download_button("Save paper ticket history CSV",export(results),"sports-paper.csv","text/csv")
+
+
+def historical_final(pick, fetch, decode):
+    """Accept one exact ESPN college football event only after normal grading checks."""
+    event = str(pick.get("event_id",""))
+    if pick.get("sport")!="NCAAF" or not re.fullmatch(r"[0-9]{6,12}",event):
+        return None
+    try:
+        header = fetch(event)["header"]
+        if str(header["id"])!=event or len(header["competitions"])!=1:
+            return None
+        game = decode(header,"NCAAF")
+        if game and grade_new(pick,game):
+            return game
+    except (KeyError,IndexError,ValueError,TypeError,AttributeError,OSError):
+        return None
