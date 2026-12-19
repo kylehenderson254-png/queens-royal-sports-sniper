@@ -392,17 +392,29 @@ def persist(new,index,url,read_back=True):
                 attempted=len(new)
                 new=[r for r in new if r.get('model')=='ROYAL_766' and r.get('confidence') in ('RESEARCH B','RESEARCH C') and r.get('phase')=='PREGAME' and parse_date(r.get('start')) and parse_date(r['start'])>utc()]
                 inserted=0
+                alert_events=[]
                 if new:
-                    inserted=len(execute_values(c,'INSERT INTO royal_sports_accuracy_v766_fresh_test(id,payload) VALUES %s ON CONFLICT DO NOTHING RETURNING id',[(f"{r['sport']}:{r['event_id']}:{r['phase']}:{r['kind']}",Json(r)) for r in new],page_size=200,fetch=True))
+                    created=execute_values(c,'INSERT INTO royal_sports_accuracy_v766_fresh_test(id,payload) VALUES %s ON CONFLICT DO NOTHING RETURNING id',[(f"{r['sport']}:{r['event_id']}:{r['phase']}:{r['kind']}",Json(r)) for r in new],page_size=200,fetch=True)
+                    inserted=len(created)
+                    fresh_ids={row[0] for row in created}
+                    for item in new:
+                        identity=f"{item['sport']}:{item['event_id']}:{item['phase']}:{item['kind']}"
+                        if identity in fresh_ids:
+                            alert_events.append((item,"PICK"))
+                            fresh_ids.remove(identity)
                 c.execute("SELECT id,payload FROM royal_sports_accuracy_v766_fresh_test WHERE result='PENDING' AND payload->>'model'='ROYAL_766'")
                 for key,r in c.fetchall():
                     result=grade_new(r,index.get((r['sport'],r['event_id'])))
-                    if result: c.execute("UPDATE royal_sports_accuracy_v766_fresh_test SET result=%s WHERE id=%s AND result='PENDING'",(result,key))
+                    if result:
+                        c.execute("UPDATE royal_sports_accuracy_v766_fresh_test SET result=%s WHERE id=%s AND result='PENDING'",(result,key))
+                        if c.rowcount==1: alert_events.append((r,result))
                 saved_rows=[]
                 if read_back:
                     c.execute("SELECT payload,result FROM royal_sports_accuracy_v766_fresh_test WHERE payload->>'model'='ROYAL_766' AND payload->>'confidence' IN ('RESEARCH B','RESEARCH C')")
                     saved_rows=[dict(r,result=result) for r,result in c.fetchall()]
             # Leaving the transaction context commits before reporting success.
+        from paper_alerts import sports
+        sports(os.getenv("SPORTS_DISCORD_WEBHOOK_URL"),alert_events)
         write_note(Status='Committed',Attempted=attempted,Eligible=len(new),Inserted=inserted,JournalRows=len(saved_rows) if read_back else None)
         return saved_rows
     except Exception as exc:
