@@ -10,6 +10,7 @@ class Delivery(unittest.TestCase):
             send.assert_not_called()
             alerts.queue("https://discord.com/api/webhooks/123/mock","Sports",["x","x"])
             send.assert_called_once()
+            assert "paper" not in send.call_args.args[-1].lower()
             assert send.call_args.args[-1].count("\nx")==1
 
     def test_rate(self):

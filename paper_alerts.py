@@ -44,7 +44,7 @@ def queue(url,bot,lines):
     if not match:
         log.warning("Invalid paper webhook configuration")
         return
-    header=datetime.now(ct).strftime("%b %d %H:%M %Z")+" · PAPER · "+bot
+    header=datetime.now(ct).strftime("%b %d %H:%M %Z")+" · Activity · "+bot
     content=header
     for line in dict.fromkeys(lines):
         if len(content)+len(line)>1900:
