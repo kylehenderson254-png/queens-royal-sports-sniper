@@ -255,23 +255,7 @@ def forecast(game, sport, history, spread, total, preview=False, retrospective=F
     if total is not None and abs(hp+ap-total)>=totalgap: out.append(('TOTAL','OVER' if hp+ap>total else 'UNDER',total,coverage,why))
     return out
 
-def grade_new(r,g):
-    if not g or not g.get('completed') or g.get('state')!='post': return None
-    if any(x in str(g.get('detail','')).lower() for x in ('cancel','postpon','abandon','forfeit','suspend')): return None
-    if r.get('kind') not in ('WINNER','SPREAD','TOTAL'): return None
-    if r['kind'] in ('WINNER','SPREAD') and r.get('selection') not in (r.get('home'),r.get('away')): return None
-    if r['kind']=='TOTAL' and r.get('selection') not in ('OVER','UNDER'): return None
-    if r['kind']!='WINNER' and (numeric(r.get('line')) is None or not math.isfinite(numeric(r['line']))): return None
-    if set(g.get('teams',[]))!={r['home'],r['away']}: return None
-    h=numeric(g['scores'].get(r['home'])); a=numeric(g['scores'].get(r['away']))
-    if h is None or a is None: return None
-    if r['kind']=='WINNER':
-        if h==a: return 'PUSH'
-        if g.get('winner') not in (r['home'],r['away']): return None
-        return 'WIN' if g['winner']==r['selection'] else 'LOSS'
-    if r['kind']=='SPREAD': v=h-a+numeric(r['line']); positive=r['selection']==r['home']
-    else: v=h+a-numeric(r['line']); positive=r['selection']=='OVER'
-    return 'PUSH' if abs(v)<1e-8 else 'WIN' if (v>0)==positive else 'LOSS'
+from sports_results import grade_new, interruption, panel as ticket_panel
 
 
 import logging
@@ -355,6 +339,7 @@ def recover_pending(index,url):
 def pending_status(r,index):
     if r['result']!='PENDING': return r['result']
     g=index.get((r['sport'],r['event_id'])) or {}
+    if interruption(g): return interruption(g)
     if g.get('completed'): return 'FINAL / NEEDS REVIEW'
     if g.get('state')=='in': return 'LIVE'
     start=parse_date(r.get('start'))
@@ -616,7 +601,7 @@ def compact_pick_card(r,m,g,grade,units,stake,price):
         img=f'<img src="{esc(logo)}" alt="">' if logo.startswith('https://') else ''
         cls='compact-team chosen' if t==winner else 'compact-team'
         score=f'{scores[t]:.1f}' if valid else '—'
-        return f'<div class="{cls}">{img}<span>{"👑 " if t==winner else ""}{esc(t)}</span><b>{score}</b></div>'
+        return f'<div class="{cls}">{img}<span>{"👑 " if t==winner else ""}{esc(t)} {esc(g.get("abbr",{}).get(t,"").upper())}</span><b>{score}</b></div>'
     spread='Unavailable'; total='Unavailable'
     if valid:
         other=next(t for t in scores if t!=winner)
@@ -1124,7 +1109,7 @@ def dashboard():
         for c,label,value in zip(st.columns(4),['Correct','Wrong','Accuracy','Pending'],[fw,fl,f'{fw/(fw+fl):.1%}' if fw+fl else '—',sum(r['result']=='PENDING' for r in focus_rows)]): c.metric(label,value)
         st.caption(f"Pushes: {counts['PUSH']} · Upcoming: {counts['UPCOMING']} · Live: {counts['LIVE']} · Awaiting verified final: {counts['AWAITING VERIFIED FINAL']} · Final needs review: {counts['FINAL / NEEDS REVIEW']}")
     if page in ('Picks','Live','Research'):
-        allowed=FEATURED if page=='Picks' else FOCUS
+        allowed=FOCUS if page=='Research' else FEATURED
         selected=st.segmented_control('Sport',['All',*allowed],default='All',key='sport_filter_'+page) or 'All'
         horizon=st.segmented_control('Schedule',['Today','Next 3 days','Next 7 days'],default='Today',key='royal782_schedule_'+page) or 'Today' if page in ('Picks','Research') else 'Today'
         days={'Today':0,'Next 3 days':2,'Next 7 days':6}[horizon]
@@ -1157,7 +1142,7 @@ def dashboard():
                 def live_team(t):
                     u=g.get('logos',{}).get(t,'') or ''
                     logo=f'<img src="{esc(u)}" width="36" height="36">' if u.startswith('https://') else ''
-                    return f'<div class="live-team">{logo}<span>{esc(t)}</span><b>{esc(g.get("scores",{}).get(t,"—"))}</b></div>'
+                    return f'<div class="live-team">{logo}<span>{esc(t)} {esc(g.get("abbr",{}).get(t,"").upper())}</span><b>{esc(g.get("scores",{}).get(t,"—"))}</b></div>'
                 saved_pick=next((r for r in rows if r.get('result')!='UNSAVED' and r['sport']==m['sport'] and r['event_id']==g.get('event_id') and r['kind']=='WINNER' and r['phase']=='PREGAME'),None)
                 note='♛ Pregame selection: '+saved_pick['selection'] if saved_pick else 'ROYAL MONITOR · No locked pick'
                 note_color='#f3cf7c'
@@ -1384,7 +1369,11 @@ def dashboard():
         st.caption('NHL is research-only; all its outcomes remain in the journal. Same-day eligible winner forecasts are recorded regardless of margin; historical records retain their original selection rules. Spread quotes are informational; player-yardage selections withheld until player models are validated. Opposite-team estimates do not model ties or voids. Live scores only; no live predictions.')
     elif page=='Results':
         if rows and saved:
+            ticket_panel(st,rows)
             st.subheader('Performance summary')
+            performance_csv = io.StringIO()
+            summary = csv.writer(performance_csv)
+            summary.writerow(['Period CT','Wins','Losses','Pending','Other','Accuracy %'])
             for label, days in [('Yesterday',1),('Last 7 days',7),('All time',None)]:
                 group=[]
                 for row in rows:
@@ -1395,10 +1384,15 @@ def dashboard():
                 wins=sum(r['result']=='WIN' for r in group)
                 losses=sum(r['result']=='LOSS' for r in group)
                 cols=st.columns(4)
+                pending = sum(r['result']=='PENDING' for r in group)
+                summary.writerow([label,wins,losses,pending,len(group)-wins-losses-pending,
+                                  round(100*wins/(wins+losses),2) if wins+losses else ''])
                 cols[0].metric(label+' wins',wins)
                 cols[1].metric('Losses',losses)
                 cols[2].metric('Accuracy',f'{wins/(wins+losses):.1%}' if wins+losses else '—')
                 cols[3].metric('Pending',sum(r['result']=='PENDING' for r in group))
+            st.download_button('Download performance CSV',performance_csv.getvalue(),
+                               f'sports-performance-{today}.csv','text/csv')
             st.caption('Accuracy excludes pending and other outcomes; not a profitability measure.')
             with st.expander('Full pick history',expanded=False):
                 view=st.selectbox('Results filter',['All','Graded','Pending'])
@@ -1464,7 +1458,7 @@ def live_scoreboard():
     today=utc().astimezone(CT).date()
     boards,stamp=live_score_snapshot(today.strftime("%Y%m%d"))
     st.caption("ESPN snapshot: "+datetime.fromisoformat(stamp).astimezone(CT).strftime("%I:%M:%S %p CT")+" · Automatic refresh · No paid odds requests")
-    games=[(sport,g) for sport,(items,status) in zip(FOCUS,boards) for g in items if g.get("state")=="in"]
+    games=[(sport,g) for sport,(items,status) in zip(FOCUS,boards) for g in items if sport in FEATURED and g.get("state")=="in"]
     failed=[sport for sport,(_,status) in zip(FOCUS,boards) if status!="OK"]
     if failed: st.warning("Score feed unavailable: "+", ".join(failed))
     if not games: st.info("No in-progress games returned by the available feeds.")
@@ -1476,7 +1470,7 @@ def live_scoreboard():
             for t in g.get("teams",[]):
                 u=g.get("logos",{}).get(t,"") or ""
                 logo=f'<img src="{esc(u)}" width="32" height="32">' if u.startswith("https://") else ""
-                teams.append(f'<div class="live-team">{logo}<span>{esc(t)}</span><b>{esc(g.get("scores",{}).get(t,"—"))}</b></div>')
+                teams.append(f'<div class="live-team">{logo}<span>{esc(t)} {esc(g.get("abbr",{}).get(t,"").upper())}</span><b>{esc(g.get("scores",{}).get(t,"—"))}</b></div>')
             st.markdown(f'<div class="royal-live-card"><small>{esc(sport)} · {esc(g.get("detail","In progress"))}</small>{"".join(teams)}</div>',unsafe_allow_html=True)
 
 if page == 'Games':
