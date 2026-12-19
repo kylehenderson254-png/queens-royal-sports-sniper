@@ -29,3 +29,9 @@ def test_paper():
         list(settle(rows,StringIO(header+one+one)))
     rows[1]["result"]="WIN"
     assert next(settle(rows,StringIO(header+two)))["net"]==15
+
+@pytest.mark.parametrize("pick",[dict(r,kind="SPREAD",line=-3),dict(r,kind="TOTAL",line=39,selection="OVER")])
+def test_conflicting_final(pick):
+    assert grade_new(pick,dict(g,winner="B")) is None
+    assert grade_new(pick,dict(g,scores={"A":21,"B":21})) is None
+    assert grade_new(pick,dict(g,winner=None))=="PUSH"

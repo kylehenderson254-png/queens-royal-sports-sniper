@@ -41,6 +41,9 @@ def grade_new(r,g):
         h,a=[score(g["scores"][r[k]]) for k in ("home","away")]
         if min(h,a)<0:
             return None
+        expected = r["home"] if h>a else r["away"] if a>h else None
+        if g.get("winner") and g["winner"] != expected:
+            return None
         kind,selection=r["kind"],r["selection"]
         if kind in ("WINNER","SPREAD"):
             if selection not in (r["home"],r["away"]):
