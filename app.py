@@ -523,7 +523,7 @@ class RoyalClarityWorker75C:
         with self.lock:
             if self.future is not None and self.future.done():
                 try:
-                    self.snapshot=self.future.result(); self.error=None
+                    self.snapshot=self.future.result(); self.error=None; self.received=time.monotonic()
                 except Exception as e:
                     self.error=type(e).__name__
                     log.error('Research worker: %s',self.error)
@@ -1138,7 +1138,9 @@ def dashboard():
     if page in ('Results','Stats') and saved:
         focus_rows=[r for r in rows if r.get('sport') in FEATURED]
         fw=sum(r['result']=='WIN' for r in focus_rows); fl=sum(r['result']=='LOSS' for r in focus_rows)
-        st.caption('Above: all sports, including NHL research.')
+        from collection_health import review_queue
+        st.caption('All sports including NHL research · '+ ' · '.join(f'{k} {v}' for k,v in review_queue(rows,utc()).items()))
+        st.caption('Review flags use scheduled start only. Only verified results are graded. Spread candidates remain experimental.')
         st.subheader('Royal Focus · NBA / NFL / NCAAF')
         for c,label,value in zip(st.columns(4),['Correct','Wrong','Accuracy','Pending'],[fw,fl,f'{fw/(fw+fl):.1%}' if fw+fl else '—',sum(r['result']=='PENDING' for r in focus_rows)]): c.metric(label,value)
         st.caption(f"Pushes: {counts['PUSH']} · Upcoming: {counts['UPCOMING']} · Live: {counts['LIVE']} · Awaiting verified final: {counts['AWAITING VERIFIED FINAL']} · Final needs review: {counts['FINAL / NEEDS REVIEW']}")
@@ -1466,7 +1468,11 @@ def dashboard():
 @st.fragment(run_every='5s')
 def research_heartbeat():
     snapshot,busy,error=royal_elite_worker_789().poll(sports_database_url(),'')
-    st.caption('Research worker: '+('retrying' if error else 'updating' if busy else 'ready')+' · Picks refresh automatically.')
+    age=time.monotonic()-getattr(royal_elite_worker_789(),"received",float("-inf"))
+    if snapshot is not None and (error or age>180):
+        st.warning("Stale research snapshot · last successful collection "+str(int(age//60))+" min ago" if age!=float("inf") else "Snapshot age unavailable")
+    st.caption("Collection requires an active dashboard session. Snapshot age does not verify provider freshness.")
+    st.caption('Research worker: ' +('retrying' if error else 'updating' if busy else 'ready')+' · Picks refresh automatically.')
     if page in ('Picks','Research'):
         subs=list(st.session_state.get('royal787_quotes',{}).items())
         royal_quote_cache_v788().renew(subs)
