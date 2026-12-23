@@ -64,7 +64,8 @@ def sports(url,events):
             start=datetime.fromisoformat(r["start"].replace("Z","+00:00")).astimezone(ct)
             pick=re.sub(r"[^a-zA-Z0-9 .'-]","",r["selection"])[:75]
             line=f" home line {float(r['line']):+g}" if r["kind"]=="SPREAD" else ""
-            lines.append(f"{start:%b %d %H:%M %Z} {r['sport']} {r['kind']} {pick}{line} · {status}")
+            color={"PICK":"🔵","WIN":"🟢","LOSS":"🔴"}.get(status,"⚪")
+            lines.append(f"{color} {start:%b %d %H:%M %Z} {r['sport']} {r['kind']} {pick}{line} · {status}")
         queue(url,"Sports",lines)
     except Exception as exc:
         log.warning("Sports alert skipped %s",type(exc).__name__)
